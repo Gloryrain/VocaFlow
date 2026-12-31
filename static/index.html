@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VocaFlow · Speaking practice</title>
+<link rel="stylesheet" href="/static/styles.css">
+<script type="module" src="/static/app.js"></script>
+</head>
+<body>
+<aside id="sidebar">
+  <div class="brand"><span class="mark"><i></i><i></i><i></i><i></i><i></i></span>VocaFlow<button id="closeSide" class="mobile" aria-label="Close menu" data-icon="x"></button></div>
+  <button class="primary wide" id="new" data-icon="plus">New session</button>
+  <h4>Practice</h4>
+  <nav id="modes"></nav>
+  <h4>Recent sessions</h4>
+  <section id="history"></section>
+  <footer>
+    <button data-icon="book" id="book">Expression book <small id="count"></small></button>
+    <button data-icon="sliders" id="settings">Model Studio</button>
+  </footer>
+</aside>
+<div id="shade"></div>
+<main>
+  <header>
+    <button class="mobile" id="menu" data-icon="menu" aria-label="Open menu"></button>
+    <button id="title" title="Practice details"></button>
+    <div class="switch"><button id="call" data-icon="wave">Call</button><button id="studio" data-icon="chat">Studio</button></div>
+    <button id="review" data-icon="chart">Review</button>
+  </header>
+  <div id="demo" hidden>Offline demo · Scripted replies and sample coaching <button id="connect">Connect a model ↗</button></div>
+  <section id="brief" hidden></section>
+  <section id="stage">
+    <div id="immersive">
+      <button id="orb" aria-label="Start or interrupt call"><canvas width="660" height="660"></canvas></button>
+      <div id="state" role="status">Tap to start</div>
+      <div id="caption" tabindex="0"></div>
+      <div id="live"></div>
+    </div>
+    <div id="thread" hidden></div>
+  </section>
+  <section id="dock">
+    <div class="tools">
+      <button id="hint" data-icon="bulb">Hint</button>
+      <button id="express" data-icon="languages">How to say</button>
+      <button id="sound" aria-label="Toggle speech"></button>
+      <button id="options" data-icon="sliders">Call settings</button>
+    </div>
+    <form id="composer">
+      <button type="button" id="mic" class="primary round" aria-label="Microphone" data-icon="mic"></button>
+      <textarea id="draft" rows="1" aria-label="Your message" placeholder="Type a message or hold Space to talk…"></textarea>
+      <button type="button" id="stop" hidden data-icon="stop" aria-label="Stop playback"></button>
+      <button class="round" id="send" data-icon="up" aria-label="Send"></button>
+    </form>
+    <div id="micNote"></div>
+  </section>
+</main>
+<dialog id="modal"><div class="dialogHead"><h2></h2><button id="close" data-icon="x" aria-label="Close"></button></div><section id="panel"></section></dialog>
+<div id="toast" role="alert" hidden></div>
+</body>
+</html>

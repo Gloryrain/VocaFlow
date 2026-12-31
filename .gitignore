@@ -1,0 +1,17 @@
+data/
+*.db
+*.sqlite*
+.env
+.env.*
+!.env.example
+config.local.json
+__pycache__/
+.pytest_cache/
+*.pyc
+*.pyo
+*.log
+audio_cache/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
