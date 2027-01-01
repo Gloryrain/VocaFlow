@@ -418,11 +418,15 @@ export function demoCoach(task, session, rows, text) {
       scores: { nativeness: 78, fluency: 82, range: 76, flow: 84 },
       summary: '离线演示模式：你在积极开口，激活手机免费云端 Key 后可获得逐句母语者地道度升级分析！',
       strengths: turns.length ? '你把对话顺畅接下去了，节奏挺不错。' : '刚拨通还没开口，下通直接接第一句！',
-      upgrades: turns.slice(-2).map(t => ({
-        original: t,
-        upgrade: t.endsWith('?') ? 'Wait, ' + t : 'Honestly, ' + t,
-        why: '加上口语起手词会让电话对话更有松弛感。',
-      })),
+      upgrades: turns.slice(-2).map(t => {
+        const clean = t.trim().replace(/^Hey\s+\w+,\s*/i, '')
+        const lowerStart = /^(I\b|I')/.test(clean) ? clean : clean.charAt(0).toLowerCase() + clean.slice(1)
+        return {
+          original: t,
+          upgrade: clean.endsWith('?') ? 'Wait, ' + lowerStart : 'Honestly, ' + lowerStart,
+          why: '加上口语起手词会让电话对话更有松弛感。',
+        }
+      }),
       expressions: [
         { phrase: 'wrap up', meaning: '收尾、搞定手头的事', example: "I'm just trying to wrap up this draft." },
         { phrase: 'burn out', meaning: '精疲力竭、干不动了', example: "Don't burn yourself out before the deadline." },

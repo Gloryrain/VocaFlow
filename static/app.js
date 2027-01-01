@@ -524,8 +524,10 @@ $('btnHold').onclick = () => {
 }
 
 $('btnType').onclick = () => {
-  $('typeDrawer').hidden = !$('typeDrawer').hidden
-  if (!$('typeDrawer').hidden) $('draft').focus()
+  const opening = $('typeDrawer').hidden
+  if (opening) $('hintDrawer').hidden = true
+  $('typeDrawer').hidden = !opening
+  if (opening) $('draft').focus()
 }
 
 $('toggleTranscript').onclick = () => {
@@ -562,6 +564,7 @@ function renderThread() {
 // ── MID-CALL RESCUE HINT ──
 $('btnHint').onclick = async () => {
   if (!activeSession) return
+  $('typeDrawer').hidden = true
   if (!voice.held) {
     voice.setHeld(true)
     updateMuteHoldUI()
@@ -1012,7 +1015,7 @@ function openCloudSettingsModal() {
 
     <label>一键粘贴 API 密钥（自动识别厂商 · 留空保持原密钥）
       <input id="cApiKey" type="password" autocomplete="off" spellcheck="false"
-             placeholder="粘贴 sk-xxxx 或 AIza...（推荐使用硅基流动免费 Key）">
+             placeholder="粘贴 sk- 或 AIza 密钥（推荐硅基流动免费 Key）">
     </label>
     <div class="row" style="margin-top:4px;justify-content:space-between">
       <a class="setupLink" href="https://cloud.siliconflow.cn/account/ak" target="_blank" rel="noopener noreferrer">免费领取硅基流动 Key（免梯 + 免费语音）→</a>
@@ -1215,7 +1218,14 @@ function openAdvancedSettings() {
 }
 $('openSettings').onclick = openAdvancedSettings
 
-// ── BOOTSTRAP: #setup= ZERO-TRACE IMPORT + DUAL-MODE AUTO-ROUTING ──
+// ── BOOTSTRAP: #setup= ZERO-TRACE IMPORT + HASHCHANGE + DUAL-MODE AUTO-ROUTING ──
+window.addEventListener('hashchange', async () => {
+  const res = importHashSetup()
+  if (res) {
+    await refreshBootstrap()
+    toast(`✅ 已自动导入 ${res.providerName} 配置（地址栏密钥已抹除）`)
+  }
+})
 const imported = importHashSetup()
 const detected = await detectRuntimeMode()
 runtimeMode = detected.mode
