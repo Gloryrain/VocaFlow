@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#5b46e8">
+<meta name="description" content="随时拨通 AI 英语朋友电话：手机随身云端直连 + 电脑本地显卡双模自适应，全双工免按键口语实战与地道度复盘">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="VocaFlow">
+<title>VocaFlow · 真人电话感英语口语</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="./static/icon.svg">
+<link rel="apple-touch-icon" href="./static/icon-192.png">
+<link rel="stylesheet" href="./static/styles.css">
+<script type="module" src="./static/app.js"></script>
+</head>
+<body>
+
+<!-- HOME: Call-First Dual-Mode Dialer -->
+<div id="homeView" class="view">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brandMark"><i></i><i></i><i></i><i></i></span>
+      <span class="brandName">VocaFlow</span>
+      <span id="brandTag" class="brandTag">PHONE 2.0</span>
+    </div>
+    <div id="lineBadge" class="lineBadge loading" title="点击管理或刷新通话线路">
+      <span class="dot"></span>
+      <span id="lineText">正在检测通话线路…</span>
+    </div>
+    <div class="topActions">
+      <button id="openBook" class="pillBtn" data-icon="book"><span class="btnLabel">短语本</span><em id="bookCount">0</em></button>
+      <button id="openHistory" class="pillBtn" data-icon="clock"><span class="btnLabel">记录</span></button>
+      <button id="openSettings" class="iconBtn" data-icon="sliders" title="线路与通话设置" aria-label="线路与通话设置"></button>
+    </div>
+  </header>
+
+  <main class="homeMain">
+    <!-- Mobile-visible compact status strip (never hidden on phones!) -->
+    <button id="mobileLineBar" class="mobileLineBar loading" type="button">
+      <span class="dot"></span>
+      <span id="mobileLineText">正在检测通话线路…</span>
+      <span class="mobileLineAction">切换/激活</span>
+    </button>
+
+    <!-- Standalone Mobile 30-Second Activation Card (shown in Cloud mode before key is set) -->
+    <section id="cloudSetupBanner" class="setupBanner" hidden>
+      <div class="setupBannerTop">
+        <div>
+          <div class="setupPill">📱 电脑关机可用 · 手机独立随身版</div>
+          <h2>30 秒激活手机随身电话（永久保存在本机）</h2>
+          <p class="setupSub">
+            默认推荐 <strong>硅基流动 SiliconFlow</strong>（国内 5G 免梯 · 免费口语模型 + 免费极速语音识别），也支持 DeepSeek / Gemini / OpenRouter / OpenAI——<strong>粘贴密钥即可自动识别，无需填写任何 URL 或模型名</strong>。
+          </p>
+        </div>
+        <button id="dismissSetupBanner" class="iconBtn" data-icon="x" title="暂不激活，先体验演示模式" aria-label="关闭引导"></button>
+      </div>
+
+      <form id="quickActivateForm" class="setupForm">
+        <input id="quickApiKey" type="password" autocomplete="off" spellcheck="false"
+               placeholder="在此粘贴密钥（如 sk-xxxx 或 AIza...），自动识别厂商并测通">
+        <button type="submit" id="quickActivateBtn" class="primaryBtn"><span>自动识别并激活</span></button>
+      </form>
+
+      <div id="quickActivateMsg" class="setupMsg" hidden></div>
+
+      <div class="setupFoot">
+        <a class="setupLink" href="https://cloud.siliconflow.cn/account/ak" target="_blank" rel="noopener noreferrer">免费领取硅基流动 Key →</a>
+        <button type="button" id="openInstallGuide" class="textBtn">📲 添加到手机桌面</button>
+        <button type="button" id="tryDemoModeBtn" class="textBtn">先离线体验演示模式</button>
+      </div>
+    </section>
+
+    <section class="hero">
+      <h1>点一下，像给外国朋友打电话一样开口说</h1>
+      <p id="heroSubtitle">全双工免按键连续对话 · 卡壳救场提示 · 中英夹杂自然接茬 · 挂断即出地道度复盘</p>
+    </section>
+
+    <section class="section">
+      <div class="sectionHead">
+        <h2>专属联系人</h2>
+        <span class="sectionSub">接通即开聊 · 随时打断 · 蹦中文也能自然接茬</span>
+      </div>
+      <div id="contactsGrid" class="contactsGrid"></div>
+    </section>
+
+    <section class="section">
+      <div class="sectionHead">
+        <h2>高频实战一键来电</h2>
+        <span class="sectionSub">真实海外生活与学术场景</span>
+      </div>
+      <div id="quickGrid" class="quickGrid"></div>
+    </section>
+
+    <section class="section">
+      <form id="customCallForm" class="customBar">
+        <span class="customIcon" data-icon="spark"></span>
+        <input id="customIdea" type="text" autocomplete="off"
+               placeholder="一句话自定义来电场景，例如：跟房东谈半年短租押金 / 组会前跟外国同学闲聊…">
+        <button type="submit" id="customDialBtn" class="dialBtn small" data-icon="phone"><span>立刻拨通</span></button>
+      </form>
+    </section>
+  </main>
+</div>
+
+<!-- ACTIVE CALL: Immersive Full-Duplex Phone Screen -->
+<div id="callView" class="view callView" hidden>
+  <header class="callTop">
+    <div class="callMeta">
+      <div id="callAvatarMini" class="avatarMini">M</div>
+      <div class="callMetaText">
+        <div class="callNameRow">
+          <strong id="callName">Maya</strong>
+          <span id="callTimer" class="callTimer">00:00</span>
+        </div>
+        <div id="callRole" class="callRole">LA 随性朋友 · 深夜闲聊</div>
+      </div>
+    </div>
+    <div class="callTopRight">
+      <span id="callVoiceBadge" class="voiceTag">Natural Voice</span>
+      <button id="toggleTranscript" class="ghostBtn" data-icon="chat"><span>记录</span></button>
+    </div>
+  </header>
+
+  <section id="callStage" class="callStage">
+    <div id="phoneStage" class="phoneStage">
+      <div id="haloWrap" class="haloWrap" role="button" tabindex="0" title="点击可立刻打断对方或发送当前句">
+        <canvas id="haloCanvas" width="600" height="600"></canvas>
+        <div id="callAvatarBig" class="avatarBig">M</div>
+      </div>
+
+      <div id="callStatus" class="callStatus" role="status">
+        <span class="statusDot"></span>
+        <span id="callStatusText">正在拨号…</span>
+      </div>
+
+      <div class="captionBox">
+        <div id="captionCard" class="captionCard blind" tabindex="0" title="点击显示或隐藏字幕">
+          <div id="captionText" class="captionText">等待对方接听…</div>
+          <div id="captionZh" class="captionZh" hidden></div>
+        </div>
+        <div class="captionTools">
+          <button id="peekCaption" class="miniBtn" data-icon="eye"><span>偷看字幕</span></button>
+          <button id="translateCaption" class="miniBtn" data-icon="languages"><span>中文翻译</span></button>
+          <button id="replayCaption" class="miniBtn" data-icon="sound"><span>再听一遍</span></button>
+          <button id="saveCaption" class="miniBtn" data-icon="save"><span>收藏这句</span></button>
+        </div>
+      </div>
+
+      <div id="userLive" class="userLive"></div>
+    </div>
+
+    <div id="transcriptDrawer" class="transcriptDrawer" hidden>
+      <div id="thread" class="thread"></div>
+    </div>
+  </section>
+
+  <!-- Floating Rescue Hint Sheet -->
+  <section id="hintDrawer" class="floatingSheet" hidden>
+    <div class="sheetHead">
+      <strong>💡 卡壳救场 · 挑一句直接照着说</strong>
+      <button id="closeHint" class="iconBtn dark" data-icon="x" aria-label="关闭提示"></button>
+    </div>
+    <div id="hintCards" class="hintCards"></div>
+  </section>
+
+  <!-- Optional Keyboard Input Bar -->
+  <form id="typeDrawer" class="typeDrawer" hidden>
+    <input id="draft" type="text" autocomplete="off" placeholder="想打字也可以（支持中英夹杂，回车发送）…">
+    <button type="submit" id="sendTextBtn" class="sendPill" data-icon="up" aria-label="发送"></button>
+  </form>
+
+  <!-- Authentic Phone Control Deck -->
+  <footer class="callDock">
+    <div class="controlRow">
+      <button id="btnMute" class="ctrlBtn" data-icon="mic"><span>静音</span></button>
+      <button id="btnHold" class="ctrlBtn" data-icon="pause"><span>想词暂停</span></button>
+      <button id="btnHint" class="ctrlBtn accent" data-icon="bulb"><span>卡壳救场</span></button>
+      <button id="btnBlind" class="ctrlBtn" data-icon="eye"><span>盲听字幕</span></button>
+      <button id="btnType" class="ctrlBtn" data-icon="keyboard"><span>打字</span></button>
+    </div>
+    <div class="hangupRow">
+      <button id="btnHangup" class="hangupBtn" data-icon="hangup"><span>挂断并复盘</span></button>
+    </div>
+    <div id="callFootNote" class="callFootNote">免按键全双工已开启 · 对方说话时直接开口即可打断</div>
+  </footer>
+</div>
+
+<!-- Shared Modal Dialog (Post-Call Review, Phrasebook, Call Log, Settings, Activation) -->
+<dialog id="modal">
+  <div class="dialogHead">
+    <h2 id="modalTitle"></h2>
+    <button id="closeModal" class="iconBtn" data-icon="x" aria-label="关闭"></button>
+  </div>
+  <section id="panel"></section>
+</dialog>
+
+<div id="toast" role="alert" hidden></div>
+</body>
+</html>

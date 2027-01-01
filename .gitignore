@@ -5,6 +5,7 @@ data/
 .env.*
 !.env.example
 config.local.json
+delivery_report*.md
 __pycache__/
 .pytest_cache/
 *.pyc

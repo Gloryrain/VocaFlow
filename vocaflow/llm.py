@@ -16,20 +16,29 @@ def auth(p):
     return {"Authorization": "Bearer " + key} if key else {}
 
 
-def payload(protocol, model, system, messages, temp, stream):
+def payload(protocol, model, system, messages, temp, stream, max_tokens=None, extras=None):
     body = dict(model=model, temperature=temp, stream=stream)
+    if extras:
+        body.update(extras)
     if protocol == "openai-chat":
+        if max_tokens:
+            body["max_tokens"] = max_tokens
         return "/chat/completions", dict(body, messages=[dict(role="system", content=system), *messages])
     if protocol == "openai-responses":
+        if max_tokens:
+            body["max_output_tokens"] = max_tokens
         return "/responses", dict(body, instructions=system, input=messages)
     if protocol == "anthropic":
-        return "/v1/messages", dict(body, max_tokens=1400, system=system, messages=messages)
+        return "/v1/messages", dict(body, max_tokens=max_tokens or 1400, system=system, messages=messages)
     if protocol == "gemini":
         method = "streamGenerateContent?alt=sse" if stream else "generateContent"
         name = quote(model.removeprefix("models/"), safe="")
+        gen_cfg = {"temperature": temp}
+        if max_tokens:
+            gen_cfg["maxOutputTokens"] = max_tokens
         return f"/v1beta/models/{name}:{method}", {
             "systemInstruction": {"parts": [{"text": system}]},
-            "generationConfig": {"temperature": temp},
+            "generationConfig": gen_cfg,
             "contents": [{"role": "model" if m["role"] == "assistant" else "user",
                           "parts": [{"text": m["content"]}]} for m in messages]}
     raise ValueError("Unsupported protocol.")
@@ -69,9 +78,11 @@ def events(response):
         yield json.loads("\n".join(lines))
 
 
-def generate(p, settings, model, system, messages, stream=True, temp=0.6, timeout=60):
+def generate(p, settings, model, system, messages, stream=True, temp=0.7, timeout=60,
+             max_tokens=None, extras=None):
     protocol = p["protocol"]
-    path, body = payload(protocol, model, system, messages, temp, stream)
+    path, body = payload(protocol, model, system, messages, temp, stream,
+                         max_tokens=max_tokens, extras=extras)
     headers = {"Content-Type": "application/json", **auth(p)}
     seen = False
     with fetch(p, settings, path, json.dumps(body).encode(), headers, timeout) as res:

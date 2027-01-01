@@ -1,789 +1,1225 @@
-import { Voice, voices } from './voice.js'
+import { PhoneVoice, pickBestSystemVoice } from './voice.js'
+import {
+  CLOUD_PROVIDERS,
+  CloudEngine,
+  activateWithSingleKey,
+  clearCloudConfig,
+  detectRuntimeMode,
+  exportHashSetupUrl,
+  guessProviderFromPrefix,
+  importHashSetup,
+  saveCloudConfig,
+} from './cloud.js'
 
 const $ = id => document.getElementById(id)
-const esc = value => String(value ?? '').replace(/[&<>"']/g, c=>({
-  '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 })[c])
-const paths = {
-  plus:'M12 5v14M5 12h14', x:'M6 6l12 12M6 18L18 6', menu:'M3 6h18M3 12h18M3 18h18',
-  mic:'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 10v2a7 7 0 0 0 14 0v-2M12 19v3',
-  wave:'M3 10v4M7 6v12M12 3v18M17 7v10M21 10v4',
-  chat:'M21 11a9 8 0 0 1-9 8 11 11 0 0 1-4-.7L3 20l1.4-4.8A9 8 0 1 1 21 11Z',
-  book:'M12 6Q7 2 2 5v14q5-3 10 0 5-3 10 0V5q-5-3-10 1v13',
-  chart:'M4 20V9m6 11V4m6 16v-7m5 7H2', up:'M12 20V4m-7 7 7-7 7 7',
-  sliders:'M3 7h3m4 0h11M3 17h11m4 0h3M6 5h4v4H6zM14 15h4v4h-4z',
-  bulb:'M9 18c0-4-4-4-4-9a7 7 0 1 1 14 0c0 5-4 5-4 9ZM10 21h4',
-  languages:'M2 5h13M8 2v3m4 0Q10 14 3 17M5 9l6 6m1 6 5-13 5 13m-8-4h6',
-  sound:'M3 9h4l5-4v14l-5-4H3ZM16 8q4 4 0 8M19 5q6 7 0 14',
-  mute:'M3 9h4l5-4v14l-5-4H3ZM16 10l5 5m-5 0 5-5',
-  stop:'M6 6h12v12H6z', down:'m7 10 5 5 5-5', more:'M5 12h.5m6.5 0h.5m6.5 0h.5',
-  bag:'M3 7h18v13H3zM8 7V4h8v3M3 12q9 4 18 0M12 13v2',
-  cap:'M2 9l10-5 10 5-10 5ZM6 11v6q6 5 12 0v-6M22 9v8',
-  spark:'M10 3q1 9 8 9-7 1-8 9-1-8-8-9 7 0 8-9ZM19 2v6m-3-3h6',
-  save:'M6 4h12v17l-6-4-6 4Z'
+
+const ICONS = {
+  phone: 'M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3.1-8.7A2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7A2 2 0 0 1 22 16.9Z',
+  hangup: 'M10.7 13.7a16 16 0 0 1 2.6 0l1.9 1.9a2 2 0 0 0 2.5.3l2.7-1.7a2 2 0 0 0 .5-3.1 19 19 0 0 0-17.8 0 2 2 0 0 0 .5 3.1l2.7 1.7a2 2 0 0 0 2.5-.3l1.9-1.9Z',
+  mic: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 10v2a7 7 0 0 0 14 0v-2M12 19v3',
+  micOff: 'M2 2l20 20M9 5a3 3 0 0 1 6 0v5M5 10v2a7 7 0 0 0 11.9 5M12 19v3',
+  pause: 'M9 5v14M15 5v14',
+  play: 'M6 4l14 8-14 8Z',
+  bulb: 'M9 18c0-4-4-4-4-9a7 7 0 1 1 14 0c0 5-4 5-4 9ZM10 21h4',
+  eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7ZM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
+  keyboard: 'M3 6h18a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2ZM6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8',
+  chat: 'M21 11a9 8 0 0 1-9 8 11 11 0 0 1-4-.7L3 20l1.4-4.8A9 8 0 1 1 21 11Z',
+  book: 'M12 6Q7 2 2 5v14q5-3 10 0 5-3 10 0V5q-5-3-10 1v13',
+  clock: 'M12 6v6l4 2M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z',
+  sliders: 'M3 7h3m4 0h11M3 17h11m4 0h3M6 5h4v4H6zM14 15h4v4h-4z',
+  spark: 'M10 3q1 9 8 9-7 1-8 9-1-8-8-9 7 0 8-9ZM19 2v6m-3-3h6',
+  languages: 'M2 5h13M8 2v3m4 0Q10 14 3 17M5 9l6 6m1 6 5-13 5 13m-8-4h6',
+  sound: 'M3 9h4l5-4v14l-5-4H3ZM16 8q4 4 0 8M19 5q6 7 0 14',
+  save: 'M6 4h12v17l-6-4-6 4Z',
+  x: 'M6 6l12 12M6 18L18 6',
+  up: 'M12 20V4m-7 7 7-7 7 7',
 }
-const icon = name => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[name]+'"/></svg>'
-document.querySelectorAll('[data-icon]').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.icon)))
-function button(parent,label,action,symbol='',cls='') {
-  const b = document.createElement('button')
-  b.type = 'button'
-  b.className = cls
-  b.innerHTML = (symbol ? icon(symbol) : '') + (label ? '<span>'+esc(label)+'</span>' : '')
-  b.onclick = action
-  parent.append(b)
-  return b
+const icon = name => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + (ICONS[name] || '') + '"/></svg>'
+document.querySelectorAll('[data-icon]').forEach(el => el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon)))
+
+// Register Service Worker for offline-resilient PWA shell (relative path works on /VocaFlow/ and /)
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost')) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {})
+  })
 }
+
+let deferredInstallPrompt = null
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault()
+  deferredInstallPrompt = e
+})
+
 let toastTimer
-function toast(value) {
+function toast(msg) {
   clearTimeout(toastTimer)
   const el = $('toast')
   ;($('modal').open ? $('modal') : document.body).append(el)
-  el.textContent = value.message || value
+  el.textContent = msg?.message || String(msg)
   el.hidden = false
-  toastTimer = setTimeout(()=>el.hidden=true,5000)
+  toastTimer = setTimeout(() => { el.hidden = true }, 4200)
 }
-window.addEventListener('unhandledrejection', e=>toast(e.reason))
-async function api(path, data) {
-  const res = await fetch('/api/'+path,data === undefined ? {} : {
-    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)
+window.addEventListener('unhandledrejection', e => toast(e.reason))
+
+const cloud = new CloudEngine()
+let runtimeMode = 'local' // 'local' (PC server.py + Local GPU) or 'cloud' (Mobile Standalone PWA)
+let boot = null
+let settings = {}
+let activeSession = null
+let messages = []
+let callStartTs = 0
+let timerInterval = null
+let streamCtl = null
+let blindMode = true
+let showTranscript = false
+
+async function localApi(path, body) {
+  const res = await fetch('./api/' + path, body === undefined ? {} : {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
   })
-  const value = await res.json()
-  if (!res.ok) throw Error(value.error)
-  return value
+  const data = await res.json().catch(() => ({ error: '响应解析失败' }))
+  if (!res.ok) throw Error(data.error || '请求失败')
+  return data
 }
-function modal(title,html) {
-  document.querySelector('h2').textContent = title
+
+// Unified dual-mode API facade: transparently routes to local Python backend OR Standalone Cloud PWA Engine
+async function api(path, body) {
+  if (runtimeMode === 'local') {
+    return localApi(path, body)
+  }
+  if (path === 'bootstrap') return cloud.bootstrap()
+  if (path === 'autoconnect') return cloud.lineStatus()
+  if (path === 'settings') return cloud.updateSettings(body || {})
+  if (path === 'calls/start') return cloud.startContactCall(body.contactId)
+  if (path === 'calls/custom') return cloud.startCustomCall(body.idea)
+  if (path === 'vocab') return cloud.saveVocab(body)
+  if (path === 'delete') return cloud.deleteItem(body.kind, body.id)
+  if (path.startsWith('sessions/')) return cloud.getMessages(path.slice('sessions/'.length))
+  if (path.startsWith('coach/')) return cloud.coach(path.slice('coach/'.length), body || {})
+  throw Error('未知请求：' + path)
+}
+
+function openModal(title, html) {
+  $('modalTitle').textContent = title
   $('panel').innerHTML = html
   $('modal').showModal()
   $('modal').scrollTop = 0
-  $('toast').hidden = true
-  closeSide()
 }
-function close() { $('modal').close() }
-function closeSide(){ $('sidebar').classList.remove('open') }
-$('close').onclick = close
-$('closeSide').onclick = $('shade').onclick = closeSide
-$('menu').onclick = ()=>$('sidebar').classList.add('open')
-$('modal').onclick = e=>{if(e.target === $('modal')) close()}
+function closeModal() { $('modal').close() }
+$('closeModal').onclick = closeModal
+$('modal').onclick = e => { if (e.target === $('modal')) closeModal() }
 
-function select(id,label,options,value) {
-  return '<label>'+esc(label)+'<select id="'+id+'">'+options.map(item=>{
-    const [key,name] = Array.isArray(item) ? item : [item,item]
-    return '<option value="'+esc(key)+'" '+(key==value?'selected':'')+'>'+esc(name)+'</option>'
-  }).join('')+'</select></label>'
-}
-const field = (id,label,value='',type='text',extra='') =>
-  '<label>'+esc(label)+'<input autocomplete="off" id="'+id+'" type="'+type+'" value="'+esc(value)+'" '+extra+'></label>'
-const check = (id,label,value) => '<label><input id="'+id+'" type="checkbox" '+(value?'checked':'')+'>'+esc(label)+'</label>'
-const val = id => $(id).value.trim()
-const grid = html => '<div class="grid">'+html+'</div>'
-const primary = (label,id='apply')=>'<button class="wide primary" id="'+id+'">'+esc(label)+'</button>'
-const row = html => '<div class="row">'+html+'</div>'
-const card = html => '<div class="card">'+html+'</div>'
-const muted = text => '<p class="muted">'+esc(text)+'</p>'
-const modeList = {'Free talk':'chat','Role-play':'bag','IELTS':'cap','Topic spark':'spark'}
-let data, s, current, messages=[], studio=false, controller, clock, spaceHeld=false
-const voice = new Voice({
-  settings:()=>s, status, error:toast, interrupt:()=>listen(true),
-  interim:text=>{
-    $('live').textContent=text
-    $('draft').placeholder=text || 'Type a message or hold Space to talk…'
-  }, idle
-})
-function status(text) {
-  $('state').textContent=text
-  if($('repeat') && !voice.listening && !voice.busy) $('repeat').textContent='Record repetition'
-  $('mic').classList.toggle('on',voice.listening)
-  $('stop').hidden=!(controller || voice.playing || voice.continuous || voice.busy)
-  $('micNote').textContent=(s.hands?'Hands-free · '+s.pause+'s pause':'Manual · Tap mic twice to dictate')+
-    '   /   '+(studio?text:s.captions)
-}
-function stop() {
-  controller?.abort()
-  controller=null
-  voice.cancel()
-  $('live').textContent=''
-  $('draft').placeholder='Type a message or hold Space to talk…'
-}
-function idle(){
-  if (controller) return status('Thinking…')
-  if (voice.continuous) listen(true)
-  else status('Tap to start')
-}
-function listen(hands=s.hands,callback=null) {
-  stop()
-  voice.listen(hands,callback || (text=>{
-    $('draft').value=[$('draft').value,text].filter(Boolean).join(' ')
-    grow()
-    if (hands) send()
-    else $('draft').focus()
-  }))
-}
-function toggleMic(){
-  if (voice.listening) voice.finish()
-  else listen()
-}
-function replay(text){
-  stop()
-  voice.enqueue(text)
-}
-$('mic').onclick=$('orb').onclick=toggleMic
-$('stop').onclick=stop
-$('draft').onkeydown=e=>{
-  if(e.key==='Enter' && !e.shiftKey && !e.isComposing){e.preventDefault();send()}
-}
-function grow(){
-  $('draft').style.height='auto'
-  $('draft').style.height=$('draft').scrollHeight+'px'
-}
-$('draft').oninput=grow
-$('composer').onsubmit=e=>{e.preventDefault();send()}
-document.addEventListener('keydown',e=>{
-  if (e.code!=='Space'||e.repeat||$('modal').open||e.target.matches('input,select,button,summary')) return
-  if(e.target.matches('textarea') && (e.target!==$('draft') || val('draft'))) return
-  e.preventDefault()
-  spaceHeld=true
-  listen(false)
-})
-document.addEventListener('keyup',e=>{
-  if(e.code==='Space'&&spaceHeld){spaceHeld=false;voice.finish()}
-})
-function view(isStudio){
-  studio=isStudio
-  $('immersive').hidden=studio
-  $('thread').hidden=!studio
-  $('call').classList.toggle('active',!studio)
-  $('studio').classList.toggle('active',studio)
-  status($('state').textContent)
-  scroll()
-}
-$('call').onclick=()=>view(false)
-$('studio').onclick=()=>view(true)
-function scroll(){ if(studio) $('stage').scrollTop=$('stage').scrollHeight }
-function subtitle(el){
-  el.classList.toggle('blind',s.captions==='Blind listening')
-  el.classList.remove('reveal')
-  el.tabIndex=0
-  el.onclick=()=>el.classList.toggle('reveal')
-}
-function caption(text){
-  $('caption').textContent=text
-  $('caption').scrollTop=$('caption').scrollHeight
-}
-function coach(kind,params={}){
-  return api('coach/'+kind,{session:current.id,...params})
-}
-function tools(parent,text,context=text) {
-  button(parent,'Listen',()=>replay(text),'sound')
-  button(parent,'Save',()=>saveWord(text,context),'save')
-}
-function feedback(el,m) {
-  const f=m.feedback
-  const detail=document.createElement('details')
-  if(!f.natural) detail.className='fix'
-  detail.innerHTML='<summary>'+(f.natural?'✓ Natural':'💡 Polish')+'</summary>'+
-    card((f.fix?'<b>Correction</b><p>'+esc(f.fix)+'</p>':'')+
-      '<b>Native upgrade</b><p>'+esc(f.upgrade)+'</p>'+muted(f.why))
-  tools(detail.lastChild,f.upgrade,m.text)
-  el.append(detail)
-}
-async function translate(m,el){
-  if(!m.translation) m.translation=(await coach('translate',{text:m.text})).text
-  el.textContent=m.translation
-  if (m===messages.at(-1) && m.role==='assistant') $('live').textContent=m.translation
-  scroll()
-}
-function bubble(m,partial=false){
-  const el=document.createElement('article')
-  el.className=m.role
-  el.innerHTML='<div class="bubble"></div><div class="translation"></div><div class="actions"></div>'
-  const [body,tr,actions]=el.children
-  body.textContent=m.text
-  if(m.role==='assistant') subtitle(body)
-  $('thread').append(el)
-  if(partial) return el
-  button(actions,'Replay',()=>replay(m.text),'sound')
-  button(actions,'中文',()=>translate(m,tr),'languages')
-  button(actions,'Shadow',()=>shadow(m.text),'mic')
-  const lookup=button(actions,'Look up & save',()=>{
-    const selection=window.getSelection()
-    saveWord((body.contains(selection?.anchorNode)&&selection.toString().trim())||m.text,m.text)
-  },'save')
-  lookup.onmousedown=e=>e.preventDefault()
-  if(m.feedback) feedback(el,m)
-  if(s.captions==='Bilingual' && m.role==='assistant') {
-    if (m.translation || m===messages.at(-1)) translate(m,tr).catch(toast)
-    else {
-      const observer=new IntersectionObserver(items=>{
-        if(items.some(item=>item.isIntersecting)){
-          observer.disconnect()
-          translate(m,tr).catch(toast)
-        }
-      })
-      observer.observe(body)
+const voice = new PhoneVoice({
+  settings: () => settings,
+  isCloudMode: () => runtimeMode === 'cloud',
+  supportsCloudStt: () => cloud.supportsCloudStt(),
+  supportsCloudTts: () => cloud.supportsCloudTts(),
+  transcribeCloudWav: wav => cloud.transcribeWav(wav),
+  speakCloud: (text, opts, signal) => cloud.speakCloud(text, opts, signal),
+  status: setCallStatus,
+  live: text => { $('userLive').textContent = text || '' },
+  error: toast,
+  onUtterance: text => sendUtterance(text),
+  onBargeIn: () => {
+    if (streamCtl) {
+      streamCtl.abort()
+      streamCtl = null
+      voice.thinking = false
     }
-  }
-  return el
-}
-function render(){
-  $('thread').replaceChildren()
-  $('live').textContent=''
-  subtitle($('caption'))
-  caption(messages.filter(m=>m.role==='assistant').at(-1)?.text||'')
-  messages.forEach(m=>bubble(m))
-  scroll()
-  status($('state').textContent)
-  $('sound').innerHTML=icon(s.autoplay?'sound':'mute')
-  $('sound').title=s.autoplay?'Mute partner':'Enable spoken replies'
-  $('demo').hidden=s.provider!=='demo' && s.coach!=='demo'
-}
-async function send() {
-  const text=val('draft')
-  if(!text||!current) return
-  if(controller||voice.listening||voice.playing||voice.busy) stop()
-  const ctl=controller=new AbortController()
-  $('draft').value=''
-  grow()
-  status('Thinking…')
-  $('live').textContent=''
-  let pending='', reply='', el, saved=false
-  const event = e=>{
-    if(e.error) throw Error(e.error)
-    if(e.user){
-      saved=true
-      const m=e.user
-      messages.push(m)
-      const node=bubble(m)
-      if(s.feedback) coach('turn',{message:m.id}).then(f=>{
-        m.feedback=f
-        feedback(node,m)
-        scroll()
-      }).catch(toast)
-      el=bubble({role:'assistant',text:''},true)
-      caption('…')
-    }
-    if(e.delta){
-      reply+=e.delta
-      pending+=e.delta
-      el.firstChild.textContent=reply
-      caption(reply)
-      let match
-      while((match=pending.match(/^([\s\S]*?[.!?。！？]+["”']?)(?:\s+|$)/))){
-        if(s.autoplay) voice.enqueue(match[1])
-        pending=pending.slice(match[0].length)
-      }
-    }
-    if(e.done){
-      messages.push(e.done)
-      el.remove()
-      bubble(e.done)
-      if(s.autoplay) voice.enqueue(pending)
-      data.sessions=[current,...data.sessions.filter(x=>x.id!==current.id)]
-      sidebar()
-    }
-    scroll()
-  }
-  try{
-    const res=await fetch('/api/chat/stream',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({session:current.id,text}),signal:ctl.signal})
-    if(!res.ok) throw Error((await res.json()).error)
-    const reader=res.body.pipeThrough(new TextDecoderStream()).getReader()
-    let buffer=''
-    let complete=false
-    while(true){
-      const {done,value}=await reader.read()
-      if(done||controller!==ctl) break
-      const frames=(buffer+value).split('\n\n')
-      buffer=frames.pop()
-      for(const frame of frames) {
-        const payload=JSON.parse(frame.slice(6))
-        event(payload)
-        if(payload.done) complete=true
-      }
-    }
-    if(!complete) throw Error('Reply interrupted. Check your provider or try again.')
-  }catch(err){
-    if(ctl.signal.aborted){
-      if(el?.isConnected && reply){
-        el.remove()
-        const part={role:'assistant',text:reply}
-        messages.push(part)
-        bubble(part)
-      } else el?.remove()
+  },
+  onPlaybackIdle: () => {
+    if (streamCtl) {
+      setCallStatus('thinking', '对方正在回应…')
       return
     }
-    if(!saved) $('draft').value=text
-    el?.remove()
-    caption('Try again when you’re ready.')
-    stop()
-    toast(err)
-  }finally{
-    if(controller===ctl){
-      controller=null
-      if(!voice.playing) idle()
-      else status('Speaking… tap to interrupt')
+    if (voice.inCall && !voice.muted && !voice.held) {
+      voice.resumeListening()
     }
-  }
+  },
+})
+
+function setCallStatus(kind, text) {
+  const box = $('callStatus')
+  box.className = 'callStatus ' + (kind || '')
+  $('callStatusText').textContent = text
 }
 
-function sidebar(){
-  $('modes').replaceChildren()
-  for(const [mode,symbol] of Object.entries(modeList))
-    button($('modes'),mode,()=>practice(mode),symbol,current.mode===mode?'active':'')
-  $('history').replaceChildren()
-  for(const item of data.sessions){
-    const line=document.createElement('div')
-    button(line,item.title,()=>resume(item),'chat',item.id===current.id?'active':'')
-    button(line,'',()=>manage(item),'more').setAttribute('aria-label','Manage '+item.title)
-    $('history').append(line)
-  }
-  $('count').textContent=data.vocab.length
-  $('title').innerHTML='<span>'+esc(current.title)+'</span>'+icon('down')
+function fmtDuration(sec) {
+  const m = String(Math.floor(sec / 60)).padStart(2, '0')
+  const s = String(sec % 60).padStart(2, '0')
+  return `${m}:${s}`
 }
-async function refresh(){
-  data=await api('bootstrap')
-  s=data.settings
+
+async function refreshBootstrap() {
+  boot = await api('bootstrap')
+  settings = boot.settings
+  blindMode = settings.captions === 'Blind listening'
+  renderHome()
 }
-function manage(item){
-  modal('Session',field('rename','Title',item.title)+row('<button class="primary" id="renameBtn">Rename</button>'+
-    '<button class="danger" id="remove">Delete session</button>'))
-  $('renameBtn').onclick=async()=>{
-    Object.assign(item,await api('sessions',{id:item.id,title:val('rename')}))
-    if(item.id===current.id) current=item
-    sidebar()
-    close()
-  }
-  $('remove').onclick=async()=>{
-    if(!confirm('Delete this session and its messages?')) return
-    await api('delete',{kind:'sessions',id:item.id})
-    await refresh()
-    close()
-    if(item.id===current.id) await home()
-    else sidebar()
-  }
-}
-async function home(){
-  if(data.sessions.length) return resume(data.sessions[0])
-  return create({title:'Free talk',mode:'Free talk',persona:'Warm native friend',level:'B1',style:'Casual'},false)
-}
-async function create(brief,play=true){
-  stop()
-  const item=await api('sessions',brief)
-  data.sessions.unshift(item)
-  await resume(item)
-  if(play && s.autoplay) replay(messages[0].text)
-}
-let loadId=0
-async function resume(item){
-  const ticket=++loadId
-  stop()
-  close()
-  closeSide()
-  const rows=await api('sessions/'+item.id)
-  if(ticket!==loadId) return
-  current=item
-  messages=rows
-  $('draft').value=''
-  grow()
-  sidebar()
-  brief()
-  render()
-}
-function timer(seconds,label,next){
-  clearInterval(clock)
-  const end=Date.now()+seconds*1000
-  const tick=()=>{
-    const left=Math.max(0,Math.ceil((end-Date.now())/1000))
-    $('timer').textContent=label+' '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0')
-    if(!left){
-      clearInterval(clock)
-      if(next) next()
-      else $('timer').textContent='Time’s up · Restart'
-    }
-  }
-  clock=setInterval(tick,250)
-  tick()
-}
-function brief(){
-  clearInterval(clock)
-  const box=$('brief')
-  box.replaceChildren()
-  box.hidden=current.mode==='Free talk'
-  if(current.goals){
-    box.textContent='You’re the '+current.user+' · '+current.setting
-    const goals=document.createElement('div')
-    goals.textContent=current.goals.map((g,i)=>(i+1)+'. '+g).join('   ·   ')
-    box.append(goals)
-  } else if(current.mode==='Topic spark'){
-    box.textContent=current.words
-    button(box,'Start 5:00',()=>timer(300,'Practice')).id='timer'
-    button(box,'Shuffle',()=>spark((current.index+1+Math.floor(Math.random()*(data.sparks.length-1)))%data.sparks.length))
-  } else if(current.mode==='IELTS'){
-    box.textContent=current.part===2?current.opening:'Examiner · Part '+current.part
-    if(current.part===2){
-      const talk=()=>timer(120,'Speak')
-      button(box,'Start prep 1:00',()=>timer(60,'Prepare',talk)).id='timer'
-      button(box,'Skip to speaking',talk)
-    }
-  }
-}
-function spark(index){
-  return create({mode:'Topic spark',title:'Topic spark · '+(index+1),index,
-    opening:data.sparks[index][0],words:data.sparks[index][1]})
-}
-function practice(mode='Free talk'){
-  const modes=row(Object.keys(modeList).map(m=>'<button class="choose '+(mode===m?'active':'')+'">'+m+'</button>').join(''))
-  let html=''
-  if(mode==='Free talk'){
-    html=field('topic','Topic (optional)')+select('persona','Partner',
-      ['Warm native friend','Encouraging speaking coach','Sharp debate partner','Academic peer'],current.persona)+
-      grid(select('level','Target level',['A2 Elementary','B1 Intermediate','B2 Upper-Intermediate','C1 Advanced'],
-        current.level?.length>2?current.level:'B1 Intermediate')+
-        select('style','Style',['Casual','Slow and clear','Lively','Formal'],current.style))
-  } else if(mode==='Role-play'){
-    html=select('scenario','Choose a scene',data.scenarios.map((a,i)=>[i,a.category+' · '+a.title]),0)+
-      '<div id="scene"></div><button id="custom">＋ Create a scenario</button>'
-  } else if(mode==='IELTS'){
-    html=select('part','Speaking test',[['1','Part 1 · Warm-up interview'],['2','Part 2 · Cue card'],['3','Part 3 · Discussion']],1)+
-      muted('Part 2 includes one minute to prepare and two minutes to speak. Use manual mic mode for long answers.')
+
+function renderLineStatus(ls) {
+  const badge = $('lineBadge')
+  const label = $('lineText')
+  const mBar = $('mobileLineBar')
+  const mLabel = $('mobileLineText')
+  if (!ls) return
+
+  const isCloud = runtimeMode === 'cloud'
+  $('brandTag').textContent = isCloud ? 'MOBILE PWA' : 'PC LOCAL 2.0'
+  $('heroSubtitle').textContent = isCloud
+    ? '手机独立云端直连 · 电脑关机 24 小时可拨 · 全双工免按键连续对话 · 挂断即出地道度复盘'
+    : '免配 API · 本地显卡直驱 · 全双工免按键连续对话 · 微软神经真人声线 · 挂断即出地道度复盘'
+
+  badge.className = 'lineBadge ' + (ls.ready ? '' : 'warn')
+  mBar.className = 'mobileLineBar ' + (ls.ready ? '' : 'warn')
+
+  let text
+  if (isCloud) {
+    text = ls.ready
+      ? `手机直连 · ${ls.providerName} · ${ls.sttEngine}`
+      : '演示模式 · 点此 30 秒激活手机云端电话'
+    mBar.querySelector('.mobileLineAction').textContent = ls.ready ? '设置/同步' : '去激活'
   } else {
-    html=card(esc(data.sparks[Math.floor(Date.now()/86400000)%data.sparks.length][0]))+
-      muted('Try a five-minute conversation. Shuffle for another prompt anytime.')
+    text = ls.ready
+      ? `本地已就绪 · ${ls.model} · ${ls.ttsEngine} · ${ls.sttEngine}`
+      : '演示模式 · 点此刷新自动连接本地 Ollama'
+    mBar.querySelector('.mobileLineAction').textContent = '刷新线路'
   }
-  modal('New session',modes+html+primary('Start practice'))
-  document.querySelectorAll('.choose').forEach(b=>b.onclick=()=>practice(b.textContent))
-  if(mode==='Role-play'){
-    $('scenario').onchange=()=>{
-      const a=data.scenarios[val('scenario')]
-      $('scene').innerHTML=card('<b>You · '+esc(a.user)+' &nbsp; / &nbsp; Partner · '+esc(a.ai)+'</b><p>'+
-        esc(a.setting)+'</p>'+a.goals.map(g=>'<div>✓ '+esc(g)+'</div>').join('')+muted(a.opening))
-    }
-    $('scenario').onchange()
-    $('custom').onclick=custom
-  }
-  $('apply').onclick=()=>{
-    $('apply').disabled=true
-    if(mode==='Topic spark') return spark(Math.floor(Date.now()/86400000)%data.sparks.length)
-    if(mode==='Role-play') return role(data.scenarios[val('scenario')])
-    if(mode==='IELTS') return create({mode,title:'IELTS · Part '+val('part'),part:+val('part'),opening:data.ielts[val('part')-1]})
-    return create({mode,title:val('topic')||'Free talk',persona:val('persona'),level:val('level'),style:val('style'),
-      opening:val('topic')?'Let’s talk about '+val('topic')+'. What comes to mind first?':"What's been on your mind lately?"})
-  }
-}
-function role(a){
-  const {id,...brief}=a
-  return create({...brief,mode:'Role-play'})
-}
-function custom(){
-  modal('Create a scenario',field('name','Title')+grid(field('ai','Partner role')+field('user','Your role'))+
-    field('setting','Situation')+field('goals','Objectives · separate with |')+field('opening','Partner opening line')+
-    primary('Save and practice'))
-  $('apply').onclick=async()=>{
-    if(!['name','ai','user','setting','goals','opening'].every(val)) return toast('Fill in each field.')
-    const a=await api('scenarios',{category:'Custom',title:val('name'),ai:val('ai'),user:val('user'),
-      setting:val('setting'),goals:val('goals').split('|').map(g=>g.trim()),opening:val('opening')})
-    data.scenarios.push(a)
-    role(a)
-  }
-}
-$('new').onclick=()=>practice()
-$('title').onclick=()=>practice(current.mode)
-function saveWord(text,context,entry={}){
-  modal('Expression book',field('word','Word or phrase',text)+
-    '<label>Context<textarea id="context">'+esc(context)+'</textarea></label>'+
-    '<button class="outline" id="lookup">Look up · 中文释义</button>'+
-    '<label>Meaning or personal note<textarea id="meaning">'+esc(entry.meaning)+'</textarea></label>'+
-    primary('Save expression'))
-  $('lookup').onclick=async()=>{
-    $('lookup').disabled=true
-    try{
-      const result=await coach('lookup',{text:val('word'),context:val('context')})
-      if($('meaning')) $('meaning').value=result.text
-    }finally{ if($('lookup')) $('lookup').disabled=false }
-  }
-  $('apply').onclick=async()=>{
-    const saved=await api('vocab',{id:entry.id,text:val('word'),context:val('context'),meaning:val('meaning')})
-    data.vocab=[saved,...data.vocab.filter(e=>e.id!==saved.id)]
-    sidebar()
-    close()
-    toast('Saved to your expression book')
-  }
-}
-function book(){
-  modal('Expression book',primary('Add expression')+'<div id="entries"></div>')
-  $('apply').onclick=()=>saveWord('','')
-  if(!data.vocab.length) $('entries').innerHTML=muted('Select a phrase in Studio or save a coaching suggestion to review here.')
-  data.vocab.forEach(entry=>{
-    const el=document.createElement('div')
-    el.className='card'
-    el.innerHTML='<b>'+esc(entry.text)+'</b><p>'+esc(entry.meaning)+'</p>'+muted(entry.context)
-    button(el,'Listen',()=>replay(entry.text),'sound')
-    button(el,'Edit',()=>saveWord(entry.text,entry.context,entry))
-    button(el,'Delete',async()=>{
-      await api('delete',{kind:'vocab',id:entry.id})
-      data.vocab=data.vocab.filter(e=>e.id!==entry.id)
-      sidebar()
-      book()
-    })
-    $('entries').append(el)
-  })
-}
-$('book').onclick=book
-function score(target,actual){
-  const words=t=>t.toLowerCase().replaceAll('’',"'").match(/[a-z0-9']+/g)||[]
-  const a=words(target), b=words(actual)
-  const matrix=Array.from({length:a.length+1},()=>new Uint16Array(b.length+1))
-  for(let i=1;i<=a.length;i++) for(let j=1;j<=b.length;j++)
-    matrix[i][j]=a[i-1]===b[j-1]?matrix[i-1][j-1]+1:Math.max(matrix[i-1][j],matrix[i][j-1])
-  let i=a.length,j=b.length
-  const diff=[]
-  const percent=Math.round(100*matrix[i][j]/Math.max(i,j,1))
-  while(i||j){
-    if(i&&j&&a[i-1]===b[j-1]){ diff.unshift('<span class="good">'+a[--i]+'</span>'); j-- }
-    else if(i&&(!j||matrix[i-1][j]>=matrix[i][j-1])) diff.unshift('<b class="bad">'+a[--i]+'</b>')
-    else diff.unshift('<del class="bad">'+b[--j]+'</del>')
-  }
-  return '<h3>'+percent+'% word match</h3>'+diff.join(' ')+muted('Red = missed · Struck through = extra. This measures transcript overlap, not pronunciation.')
-}
-function shadow(text){
-  stop()
-  modal('Shadowing practice',card(esc(text))+row('<button id="sample">Listen</button><button class="primary" id="repeat">Record repetition</button>')+
-    '<div id="result"></div>')
-  $('sample').onclick=()=>{replay(text);$('repeat').textContent='Record repetition'}
-  $('repeat').onclick=()=>{
-    if(voice.listening){ voice.finish();$('repeat').textContent='Processing…';return }
-    $('repeat').textContent='Finish'
-    listen(false,actual=>{
-      if(!$('result')) return
-      $('result').innerHTML=score(text,actual)
-      $('repeat').textContent='Try again'
-    })
-  }
-  $('modal').addEventListener('close',stop,{once:true})
-}
-async function suggestions(kind,text=''){
-  const target=$('results')
-  target.innerHTML=muted('Preparing suggestions…')
-  const result=await coach(kind,{text})
-  target.innerHTML=muted(result.note||'')
-  result.items.forEach((line,i)=>{
-    const el=document.createElement('div')
-    el.className='card'
-    el.innerHTML='<b>'+(kind==='hint'?['Simple','Natural','Detailed'][i]:'Option '+(i+1))+'</b><p>'+esc(line)+'</p>'
-    tools(el,line)
-    button(el,'Use reply',()=>{$('draft').value=line;grow();close();$('draft').focus()})
-    target.append(el)
-  })
-}
-$('hint').onclick=()=>{
-  modal('Stuck? Try a reply','<div id="results"></div>')
-  suggestions('hint')
-}
-$('express').onclick=()=>{
-  modal('How to say it in English',field('idea','中文或关键词 · Chinese or rough English')+primary('Find two ways to say it')+'<div id="results"></div>')
-  $('apply').onclick=()=>val('idea')&&suggestions('express',val('idea'))
-}
-$('review').onclick=async()=>{
-  stop()
-  modal('Session review','<div id="report">Reviewing your turns…</div>')
-  const report=$('report')
-  const r=await coach('review')
-  const stats=r.turns+' speaking turn'+(r.turns===1?'':'s')+' · '+r.words+(r.words===1?' word':' words')
-  const lines=['# '+current.title,stats,'## Strengths',r.strengths,'## Native upgrades']
-  report.innerHTML=card('<b>'+stats+'</b>')+'<h3>Strengths</h3><p>'+esc(r.strengths)+'</p><h3>Native upgrades</h3>'
-  for (const item of r.upgrades||[]){
-    const el=document.createElement('div')
-    el.className='card'
-    el.innerHTML=muted('You · '+item.original)+'<b>'+esc(item.upgrade)+'</b><br>'
-    tools(el,item.upgrade,item.original)
-    report.append(el)
-    lines.push('> '+item.original,item.upgrade)
-  }
-  lines.push('## Expressions')
-  report.insertAdjacentHTML('beforeend','<h3>Expressions</h3>')
-  for(const item of r.expressions||[]){
-    const el=document.createElement('div')
-    el.className='card'
-    el.textContent=item
-    tools(el,item)
-    report.append(el)
-    lines.push('- '+item)
-  }
-  button(report,'Export Markdown',()=>{
-    const a=document.createElement('a')
-    a.href=URL.createObjectURL(new Blob([lines.join('\n\n')],{type:'text/markdown'}))
-    a.download='VocaFlow-review.md'
-    a.click()
-    setTimeout(()=>URL.revokeObjectURL(a.href),1000)
-  },'','primary wide')
+  label.textContent = text
+  mLabel.textContent = text
+
+  // Show the 30-second activation card in Cloud mode when user hasn't added a key or dismissed it
+  const showBanner = isCloud && !ls.ready && !settings.dismissedSetup
+  $('cloudSetupBanner').hidden = !showBanner
 }
 
-const presets=[
-  ['OpenAI','https://api.openai.com/v1','gpt-4o-mini'],
-  ['DeepSeek','https://api.deepseek.com/v1','deepseek-chat'],
-  ['OpenRouter','https://openrouter.ai/api/v1','openai/gpt-4o-mini'],
-  ['SiliconFlow (硅基流动)','https://api.siliconflow.cn/v1',''],
-  ['Aliyun DashScope / Qwen','https://dashscope.aliyuncs.com/compatible-mode/v1','qwen-plus'],
-  ['Groq','https://api.groq.com/openai/v1',''],
-  ['Anthropic Claude','https://api.anthropic.com','claude-3-7-sonnet-latest','anthropic'],
-  ['Google Gemini','https://generativelanguage.googleapis.com','gemini-2.5-flash','gemini'],
-  ['Ollama (Local)','http://127.0.0.1:11434/v1','llama3.2'],
-  ['LM Studio (Local)','http://127.0.0.1:1234/v1',''],
-  ['Custom endpoint','','']
-]
-function provider(p={}){
-  const editing=!!p.id
-  modal(editing?'Edit provider':'Add provider',
-    (editing?'':select('preset','Quick preset',presets.map(([name],i)=>[i,name]),0))+
-    grid(field('pname','Profile name',p.name)+select('protocol','Protocol',
-      ['openai-chat','openai-responses','anthropic','gemini'],p.protocol))+
-    field('base','Base URL',p.base_url)+
-    field('key','API key · optional','','password',p.hasKey?'placeholder="••••••••  Saved · type to replace"':'')+
-    (p.hasKey?check('clearKey','Remove saved key',false):'')+
-    '<details><summary>Custom headers JSON</summary><textarea id="headers" placeholder="'+
-    (p.hasHeaders?'Saved · enter JSON to replace, {} to clear':'{}')+'"></textarea></details>'+
-    field('pmodel','Default model ID',p.model,'text','list="modelList"')+'<datalist id="modelList"></datalist>'+
-    row('<button class="outline" id="fetch">Fetch models</button><button class="outline" id="test">Test connection</button>')+
-    '<p id="notice" class="muted" role="status"></p>'+
-    primary('Save and use for conversation')+row('<button id="saveOnly">Save profile only</button>'+
-      (editing?'<button id="deleteProfile" class="danger">Delete</button>':'')+'<button id="back">Back</button>')+
-    muted('Keys and headers are stored locally in SQLite. Only connect to endpoints you trust.'))
-  if(!editing){
-    $('preset').onchange=()=>{
-      const [name,url,model,protocol='openai-chat']=presets[val('preset')]
-      $('pname').value=name
-      $('base').value=url
-      $('protocol').value=protocol
-      $('pmodel').value=model
-      $('key').value=$('headers').value=$('notice').textContent=''
-      $('modelList').replaceChildren()
+function renderHome() {
+  renderLineStatus(boot.lineStatus)
+  $('bookCount').textContent = String(boot.vocab.length)
+
+  const cGrid = $('contactsGrid')
+  cGrid.replaceChildren()
+  boot.contacts.forEach(c => {
+    const card = document.createElement('div')
+    card.className = 'contactCard'
+    const voiceLabel = runtimeMode === 'cloud'
+      ? (cloud.supportsCloudTts() ? '云端神经声线' : (c.accent === 'GB' ? '精选英音人声' : '精选美音人声'))
+      : c.voice.replace('MultilingualNeural', '').replace('Neural', '')
+    card.innerHTML = `
+      <div class="contactTop">
+        <div class="avatar" style="background:${esc(c.gradient)}">${esc(c.avatar)}</div>
+        <div>
+          <div class="contactName">${esc(c.name)} <span class="badge">${esc(c.badge)}</span></div>
+          <div class="contactRole">${esc(c.role)}</div>
+        </div>
+      </div>
+      <p class="contactDesc">${esc(c.tagline)}</p>
+      <div class="contactMeta">
+        <span>声线：${esc(voiceLabel)}</span>
+        <span>${esc(c.accent === 'GB' ? '英式' : '美式')}</span>
+      </div>
+    `
+    const btn = document.createElement('button')
+    btn.className = 'dialBtn'
+    btn.innerHTML = icon('phone') + '<span>拨通电话</span>'
+    btn.onclick = () => {
+      // CRITICAL: synchronous iOS Safari audio unlock right inside user gesture!
+      voice.unlockMobileAudio()
+      dialContact(c.id)
     }
-    $('preset').onchange()
-  }
-  function values(){
-    const payload={name:val('pname'),id:p.id,protocol:val('protocol'),base_url:val('base'),model:val('pmodel')}
-    if($('clearKey')?.checked) payload.key=''
-    else if(val('key')) payload.key=val('key')
-    if(val('headers')) {
-      try{payload.headers=JSON.parse(val('headers'))}catch{throw Error('Enter valid JSON headers.')}
+    card.append(btn)
+    cGrid.append(card)
+  })
+
+  const qGrid = $('quickGrid')
+  qGrid.replaceChildren()
+  boot.quickScenarios.forEach(sc => {
+    const btn = document.createElement('button')
+    btn.className = 'quickCard'
+    btn.innerHTML = `
+      <div class="quickTop">
+        <span class="quickAvatar" style="background:${esc(sc.gradient)}">${esc(sc.avatar)}</span>
+        <span class="badge">${esc(sc.accent === 'GB' ? 'UK' : 'US')}</span>
+      </div>
+      <div class="quickTitle">${esc(sc.title)}</div>
+      <div class="quickSub">${esc(sc.role)}</div>
+      <div class="quickCallHint">📞 点击直接拨通</div>
+    `
+    btn.onclick = () => {
+      voice.unlockMobileAudio()
+      dialContact(sc.id)
     }
-    return payload
+    qGrid.append(btn)
+  })
+}
+
+async function handleLineBadgeClick() {
+  if (runtimeMode === 'cloud') {
+    openCloudSettingsModal()
+    return
   }
-  for(const [id,path] of [['fetch','models'],['test','test']]){
-    $(id).onclick=async e=>{
-      const btn=e.currentTarget, note=$('notice'), list=$('modelList')
-      btn.disabled=true
-      note.textContent='Connecting…'
-      try{
-        const result=await api('providers/'+path,values())
-        if(result.models){
-          list.replaceChildren(...result.models.map(m=>new Option(m,m)))
-          note.textContent=result.models.length+' models. Clear the model field to browse suggestions.'
-          if(list.isConnected) $('pmodel').focus()
-        }else note.textContent=result.ms+' ms · '+result.preview
-      }catch(err){note.textContent=err.message}
-      finally{btn.disabled=false}
-    }
-  }
-  async function save(use){
-    const saved=await api('providers',values())
-    if(use) await api('settings',{provider:saved.id,model:saved.model})
-    await refresh()
-    render()
-    settings()
-  }
-  $('apply').onclick=()=>save(true)
-  $('saveOnly').onclick=()=>save(false)
-  $('back').onclick=settings
-  if(editing) $('deleteProfile').onclick=async()=>{
-    if(!confirm('Delete this local profile and credentials?')) return
-    await api('delete',{kind:'providers',id:p.id})
-    await refresh()
-    settings()
+  $('lineBadge').className = 'lineBadge loading'
+  $('lineText').textContent = '正在重检本地 Ollama 与神经语音…'
+  try {
+    const ls = await api('autoconnect', {})
+    boot.lineStatus = ls
+    await refreshBootstrap()
+    toast(ls.ready ? '本地线路已就绪，可直接拨号' : '未检测到本地 Ollama，已保持演示模式')
+  } catch (err) {
+    toast(err)
   }
 }
-function settings(){
-  stop()
-  const all=data.providers.map(p=>[p.id,p.name])
-  const real=[['','Choose provider'],...all.slice(1)]
-  const engines=[['browser','Browser · Web Speech'],['api','Audio transcriptions API']]
-  const output=[['browser','Browser · SpeechSynthesis'],['api','Speech API']]
-  if(data.capabilities.edge) output.push(['edge','Edge Neural TTS'])
-  modal('Model Studio',
-    '<h4>Provider profiles</h4><div class="row" id="profiles"></div>'+
-    grid(select('provider','Conversation model',all,s.provider)+field('model','Model ID',s.model))+
-    field('temperature','Temperature',s.temperature,'number','min="0" max="2" step="0.1"')+
-    grid(select('coach','Coach & review',[['','Same as conversation'],...all],s.coach)+field('coachModel','Coach model ID',s.coachModel))+
-    check('feedback','Auto micro-feedback per turn',s.feedback)+
-    '<h4>Speech to text</h4>'+select('stt','Recognition engine',engines,s.stt)+
-    '<div id="sttFields">'+grid(select('sttProvider','Provider',real,s.sttProvider)+field('sttModel','Transcription model',s.sttModel))+'</div>'+
-    '<h4>Text to speech</h4>'+select('tts','Playback engine',output,s.tts)+
-    '<div id="ttsFields">'+grid(select('ttsProvider','Provider',real,s.ttsProvider)+field('ttsModel','Speech model',s.ttsModel))+
-    field('voiceId','Voice ID',s.voiceId)+'</div><div id="voiceField"></div>'+
-    grid(select('accent','English accent',[['US','US'],['GB','UK'],['AU','AU']],s.accent)+
-      field('speed','Speed · 0.75–1.4×',s.speed,'number','min=".75" max="1.4" step=".05"'))+
-    '<h4>Network</h4>'+select('proxy','HTTP proxy',[['auto','Auto · Environment / Windows system'],
-      ['direct','Direct'],['custom','Custom HTTP proxy']],s.proxy)+
-    field('proxyUrl','Proxy URL',s.proxyUrl)+muted('Local and private network addresses always connect directly.')+
-    primary('Save settings'))
-  button($('profiles'),'Add provider',()=>provider(),'plus','primary')
-  data.providers.slice(1).forEach(p=>button($('profiles'),p.name,()=>provider(p),'sliders','outline'))
-  function populate(){
-    if(!$('voiceField')) return
-    const selected=$('voice')?.value||s.voice
-    $('voiceField').innerHTML=select('voice','Browser voice',[['','Auto · prefer natural voices'],
-      ...voices().map(v=>[v.name,v.name])],selected)
+$('lineBadge').onclick = handleLineBadgeClick
+$('mobileLineBar').onclick = handleLineBadgeClick
+
+// ── 30-SECOND SINGLE-BOX CLOUD ACTIVATION BANNER ──
+$('quickApiKey').oninput = () => {
+  const val = $('quickApiKey').value.trim()
+  const guess = guessProviderFromPrefix(val)
+  const msg = $('quickActivateMsg')
+  if (!val) {
+    msg.hidden = true
+    return
   }
-  populate()
-  window.speechSynthesis?.addEventListener('voiceschanged',populate,{once:true})
-  function show(){
-    $('sttFields').hidden=val('stt')!=='api'
-    $('ttsFields').hidden=val('tts')!=='api'
-    $('voiceField').hidden=val('tts')!=='browser'
-    $('proxyUrl').parentNode.hidden=val('proxy')!=='custom'
-    $('coachModel').disabled=!val('coach')
-    $('model').disabled=val('provider')==='demo'
+  msg.hidden = false
+  msg.className = 'setupMsg'
+  if (guess === 'gemini') msg.textContent = '已识别密钥格式：Google Gemini（点击激活立即测通）'
+  else if (guess === 'openrouter') msg.textContent = '已识别密钥格式：OpenRouter（点击激活立即测通）'
+  else if (guess === 'openai') msg.textContent = '已识别密钥格式：OpenAI（点击激活立即测通）'
+  else if (guess === 'siliconflow') msg.textContent = '已识别密钥格式：将自动探测硅基流动（免费语音+对话）/ DeepSeek'
+  else msg.textContent = '粘贴完整 API Key 后点击「自动识别并激活」'
+}
+
+$('quickActivateForm').onsubmit = async e => {
+  e.preventDefault()
+  const key = $('quickApiKey').value.trim()
+  const btn = $('quickActivateBtn')
+  const msg = $('quickActivateMsg')
+  btn.disabled = true
+  btn.querySelector('span').textContent = '正在自动识别测通…'
+  msg.hidden = false
+  msg.className = 'setupMsg'
+  msg.textContent = '正在连接云端检测最快可用模型…'
+  try {
+    const res = await activateWithSingleKey(key)
+    $('quickApiKey').value = ''
+    await refreshBootstrap()
+    toast(`✅ 已激活 ${res.providerName}（${res.model}）${res.supportsStt ? ' + 免费云端语音识别' : ''}`)
+  } catch (err) {
+    msg.className = 'setupMsg err'
+    msg.textContent = err.message
+  } finally {
+    btn.disabled = false
+    btn.querySelector('span').textContent = '自动识别并激活'
   }
-  for(const name of ['provider','coach','stt','tts','proxy']) $(name).onchange=()=>{
-    if(name==='provider'||name==='coach'){
-      const p=data.providers.find(p=>p.id===val(name))
-      $(name==='provider'?'model':'coachModel').value=p?.model||''
+}
+
+$('dismissSetupBanner').onclick = async () => {
+  await api('settings', { dismissedSetup: true })
+  await refreshBootstrap()
+  toast('已切换到离线演示模式，随时可点顶部状态栏激活云端')
+}
+$('tryDemoModeBtn').onclick = $('dismissSetupBanner').onclick
+$('openInstallGuide').onclick = () => openInstallGuideModal()
+
+async function dialContact(contactId) {
+  try {
+    const created = await api('calls/start', { contactId })
+    await enterCall(created.session, [created.opening], true)
+  } catch (err) {
+    toast(err)
+  }
+}
+
+$('customCallForm').onsubmit = async e => {
+  e.preventDefault()
+  voice.unlockMobileAudio()
+  const idea = $('customIdea').value.trim()
+  if (!idea) return toast('先输入一句话场景，例如：海外租房跟房东谈押金')
+  const btn = $('customDialBtn')
+  btn.disabled = true
+  btn.querySelector('span').textContent = '正在接通…'
+  try {
+    const created = await api('calls/custom', { idea })
+    $('customIdea').value = ''
+    await enterCall(created.session, [created.opening], true)
+  } catch (err) {
+    toast(err)
+  } finally {
+    btn.disabled = false
+    btn.querySelector('span').textContent = '立刻拨通'
+  }
+}
+
+async function enterCall(session, initialMessages, isFreshDial = true) {
+  activeSession = session
+  messages = initialMessages || await api('sessions/' + session.id)
+  showTranscript = false
+  $('homeView').hidden = true
+  $('callView').hidden = false
+  $('hintDrawer').hidden = true
+  $('typeDrawer').hidden = true
+  $('transcriptDrawer').hidden = true
+  $('phoneStage').hidden = false
+  $('toggleTranscript').classList.remove('active')
+  $('userLive').textContent = ''
+
+  const grad = session.gradient || 'linear-gradient(135deg,#6366f1,#8b5cf6)'
+  const avatar = session.avatar || (session.ai || session.title || 'A').slice(0, 1).toUpperCase()
+  $('callAvatarMini').style.background = grad
+  $('callAvatarMini').textContent = avatar
+  $('callAvatarBig').style.background = grad
+  $('callAvatarBig').textContent = avatar
+  $('callName').textContent = session.ai || session.title
+  $('callRole').textContent = session.role || session.setting || '英语电话陪练'
+
+  voice.setContactVoice({
+    voice: session.voice,
+    accent: session.accent,
+    gender: session.gender,
+    rate: session.rate,
+    pitch: session.pitch,
+  })
+
+  if (runtimeMode === 'cloud') {
+    if (cloud.supportsCloudTts()) {
+      $('callVoiceBadge').textContent = '云端神经声线'
+    } else {
+      const picked = pickBestSystemVoice(voice.voiceOpts)
+      $('callVoiceBadge').textContent = picked
+        ? picked.name.replace(/Microsoft |Google |\(Natural\)|Online/gi, '').trim().slice(0, 16)
+        : (session.accent === 'GB' ? '英音人声' : '美音人声')
     }
-    show()
+  } else {
+    $('callVoiceBadge').textContent = (session.voice || 'Edge Neural').replace('MultilingualNeural', '').replace('Neural', '')
   }
-  show()
-  $('apply').onclick=async()=>{
-    if(!['temperature','speed'].every(id=>$(id).reportValidity()&&val(id))) return toast('Check temperature and speed.')
-    const patch={feedback:$('feedback').checked,temperature:+val('temperature'),speed:+val('speed')}
-    for(const key of ['provider','model','coach','coachModel','stt','sttProvider','sttModel','tts',
-      'ttsProvider','ttsModel','voiceId','voice','accent','proxy','proxyUrl']) patch[key]=val(key)
-    s=await api('settings',patch)
-    close()
-    render()
-    toast('Model settings saved')
+  $('callTimer').textContent = '00:00'
+
+  applyBlindUI()
+  updateMuteHoldUI()
+  renderThread()
+
+  const lastAi = messages.filter(m => m.role === 'assistant').at(-1)
+  setCaption(lastAi?.text || 'Hey!')
+
+  const callEpoch = voice.beginCallSession()
+  setCallStatus('thinking', isFreshDial ? '正在拨号… 嘟——' : '正在重新接通…')
+  $('callFootNote').textContent = '正在连接麦克风…（如弹出权限提示请点允许，也可点下方「打字」）'
+  if (isFreshDial) voice.playDialTone()
+
+  voice.attachMic(callEpoch).then(res => {
+    if (!voice.inCall) return
+    if (res === true) {
+      const engineHint = runtimeMode === 'cloud'
+        ? (cloud.supportsCloudStt() ? 'SenseVoice 云端收音' : '手机原生语音收音')
+        : '免按键全双工'
+      $('callFootNote').textContent =
+        `${engineHint}已开启（停顿 ${settings.pause || 1.45}s 自动接话）· 随时开口或点头像打断`
+    } else if (res && res.ok === false) {
+      $('callFootNote').textContent = '当前未开启麦克风，请点下方「打字」继续通话，或授予浏览器麦克风权限'
+      toast(res.reason)
+    }
+  })
+
+  if (isFreshDial) {
+    await new Promise(r => setTimeout(r, 820))
+    if (!voice.inCall) return
+    voice.playConnectChime()
+  }
+
+  callStartTs = Date.now()
+  clearInterval(timerInterval)
+  timerInterval = setInterval(() => {
+    const sec = Math.max(0, Math.floor((Date.now() - callStartTs) / 1000))
+    $('callTimer').textContent = fmtDuration(sec)
+  }, 500)
+
+  if (lastAi?.text && settings.autoplay) {
+    voice.enqueue(lastAi.text)
+  } else {
+    voice.resumeListening()
   }
 }
-$('settings').onclick=$('connect').onclick=settings
-$('options').onclick=()=>{
-  stop()
-  modal('Call settings',select('hands','Microphone',[['manual','Manual · tap or hold Space'],['hands','Hands-free continuous call']],s.hands?'hands':'manual')+
-    select('pause','Silence before sending',[[1.2,'1.2 seconds'],[2,'2.0 seconds'],[3,'3.0 seconds']],s.pause)+
-    select('captions','Subtitles',['Full English','Blind listening','Bilingual'],s.captions)+
-    check('autoplay','Speak partner replies',s.autoplay)+
-    muted('In hands-free mode the microphone stays on for interruption. Use headphones to prevent echo. Tap Stop to end the call.')+
-    primary('Apply')+'<button class="wide" id="models">Models & speech engines</button>')
-  $('models').onclick=settings
-  $('apply').onclick=async()=>{
-    s=await api('settings',{hands:val('hands')==='hands',pause:+val('pause'),captions:val('captions'),autoplay:$('autoplay').checked})
-    close()
-    render()
+
+// Tap glowing halo/avatar on mobile to immediately barge-in or send current utterance!
+$('haloWrap').onclick = () => {
+  if (!voice.inCall) return
+  if (voice.playing) {
+    voice.bargeIn()
+  } else if (voice.listening && (voice.speechStarted || voice.transcript)) {
+    voice.finishTurn()
+  } else if (!voice.muted && !voice.held && !voice.thinking) {
+    voice.resumeListening()
   }
 }
-$('sound').onclick=async()=>{
-  if(voice.playing) stop()
-  s=await api('settings',{autoplay:!s.autoplay})
-  $('sound').innerHTML=icon(s.autoplay?'sound':'mute')
-  $('sound').title=s.autoplay?'Mute partner':'Enable spoken replies'
+
+function setCaption(text) {
+  $('captionText').textContent = text || ''
+  $('captionZh').hidden = true
+  $('captionZh').textContent = ''
+  $('captionCard').classList.remove('reveal')
 }
-await refresh()
-await home()
+
+function applyBlindUI() {
+  $('captionCard').classList.toggle('blind', blindMode)
+  $('btnBlind').classList.toggle('active', !blindMode)
+  $('btnBlind').querySelector('span').textContent = blindMode ? '盲听字幕' : '明文字幕'
+}
+
+$('captionCard').onclick = () => $('captionCard').classList.toggle('reveal')
+$('peekCaption').onclick = () => $('captionCard').classList.toggle('reveal')
+$('btnBlind').onclick = () => {
+  blindMode = !blindMode
+  applyBlindUI()
+  api('settings', { captions: blindMode ? 'Blind listening' : 'Full English' }).then(s => { settings = s }).catch(() => {})
+}
+
+$('translateCaption').onclick = async () => {
+  const text = $('captionText').textContent.trim()
+  if (!text || !activeSession) return
+  $('captionZh').hidden = false
+  $('captionZh').textContent = '翻译中…'
+  try {
+    const res = await api('coach/translate', { session: activeSession.id, text })
+    $('captionZh').textContent = res.text
+  } catch (err) {
+    $('captionZh').textContent = '翻译失败：' + err.message
+  }
+}
+
+$('replayCaption').onclick = () => {
+  const text = $('captionText').textContent.trim()
+  if (!text) return
+  voice.unlockMobileAudio()
+  voice.stopPlaybackOnly()
+  voice.enqueue(text)
+}
+
+$('saveCaption').onclick = async () => {
+  const text = $('captionText').textContent.trim()
+  if (!text) return
+  await saveToPhrasebook(text, activeSession?.title || '通话摘录')
+}
+
+function updateMuteHoldUI() {
+  $('btnMute').classList.toggle('muted', voice.muted)
+  $('btnMute').innerHTML = icon(voice.muted ? 'micOff' : 'mic') + '<span>' + (voice.muted ? '已静音' : '静音') + '</span>'
+  $('btnHold').classList.toggle('active', voice.held)
+  $('btnHold').innerHTML = icon(voice.held ? 'play' : 'pause') + '<span>' + (voice.held ? '继续说话' : '想词暂停') + '</span>'
+}
+
+$('btnMute').onclick = () => {
+  voice.setMuted(!voice.muted)
+  updateMuteHoldUI()
+}
+
+$('btnHold').onclick = () => {
+  voice.setHeld(!voice.held)
+  updateMuteHoldUI()
+}
+
+$('btnType').onclick = () => {
+  $('typeDrawer').hidden = !$('typeDrawer').hidden
+  if (!$('typeDrawer').hidden) $('draft').focus()
+}
+
+$('toggleTranscript').onclick = () => {
+  showTranscript = !showTranscript
+  $('phoneStage').hidden = showTranscript
+  $('transcriptDrawer').hidden = !showTranscript
+  $('toggleTranscript').classList.toggle('active', showTranscript)
+  if (showTranscript) $('transcriptDrawer').scrollTop = $('transcriptDrawer').scrollHeight
+}
+
+function renderThread() {
+  const el = $('thread')
+  el.replaceChildren()
+  messages.forEach(m => {
+    const art = document.createElement('div')
+    art.className = 'msg ' + m.role
+    art.innerHTML = `<div class="msgBubble">${esc(m.text)}</div><div class="msgActs"></div>`
+    const acts = art.lastElementChild
+    if (m.role === 'assistant') {
+      const b1 = document.createElement('button')
+      b1.className = 'miniBtn'
+      b1.innerHTML = icon('sound') + '<span>重听</span>'
+      b1.onclick = () => { voice.unlockMobileAudio(); voice.stopPlaybackOnly(); voice.enqueue(m.text) }
+      const b2 = document.createElement('button')
+      b2.className = 'miniBtn'
+      b2.innerHTML = icon('save') + '<span>收藏</span>'
+      b2.onclick = () => saveToPhrasebook(m.text, activeSession?.title || '通话摘录')
+      acts.append(b1, b2)
+    }
+    el.append(art)
+  })
+}
+
+// ── MID-CALL RESCUE HINT ──
+$('btnHint').onclick = async () => {
+  if (!activeSession) return
+  if (!voice.held) {
+    voice.setHeld(true)
+    updateMuteHoldUI()
+  }
+  $('hintDrawer').hidden = false
+  $('hintCards').innerHTML = '<div class="muted" style="color:#cbd5e1">正在生成 2 句地道接话提示…</div>'
+  try {
+    const res = await api('coach/hint', { session: activeSession.id })
+    const cards = (res.cards && res.cards.length ? res.cards : (res.items || []).map(x => ({ english: x, zh: '', tip: '' }))).slice(0, 2)
+    $('hintCards').replaceChildren()
+    cards.forEach(c => {
+      const box = document.createElement('div')
+      box.className = 'hintCard'
+      box.innerHTML = `
+        <div class="hintEn">${esc(c.english)}</div>
+        ${c.zh ? `<div class="hintZh">${esc(c.zh)}</div>` : ''}
+        ${c.tip ? `<div class="hintTip">✨ ${esc(c.tip)}</div>` : ''}
+        <div class="hintBtns"></div>
+      `
+      const btns = box.querySelector('.hintBtns')
+      const listen = document.createElement('button')
+      listen.className = 'miniBtn'
+      listen.innerHTML = icon('sound') + '<span>听示范</span>'
+      listen.onclick = () => voice.playPreview(c.english)
+      const use = document.createElement('button')
+      use.className = 'miniBtn'
+      use.style.background = 'rgba(99,102,241,.4)'
+      use.style.color = '#fff'
+      use.innerHTML = icon('up') + '<span>直接说出这句</span>'
+      use.onclick = () => {
+        voice.unlockMobileAudio()
+        $('hintDrawer').hidden = true
+        voice.setHeld(false)
+        updateMuteHoldUI()
+        sendUtterance(c.english)
+      }
+      btns.append(listen, use)
+      $('hintCards').append(box)
+    })
+  } catch (err) {
+    $('hintCards').innerHTML = '<div class="muted" style="color:#fca5a5">' + esc(err.message) + '</div>'
+  }
+}
+$('closeHint').onclick = () => {
+  $('hintDrawer').hidden = true
+  if (voice.held) {
+    voice.setHeld(false)
+    updateMuteHoldUI()
+  }
+}
+
+// ── SEND UTTERANCE & STREAM CHUNKED VOICE ──
+$('typeDrawer').onsubmit = e => {
+  e.preventDefault()
+  voice.unlockMobileAudio()
+  const text = $('draft').value.trim()
+  if (!text) return
+  $('draft').value = ''
+  sendUtterance(text)
+}
+
+async function sendUtterance(text) {
+  if (!activeSession || !text.trim()) return
+  $('hintDrawer').hidden = true
+  if (streamCtl) { streamCtl.abort(); streamCtl = null }
+  voice.stopPlaybackOnly()
+  voice.thinking = true
+  voice.listening = false
+  setCallStatus('thinking', '对方正在回应…')
+  $('userLive').textContent = '你：' + text.trim()
+
+  const ctl = streamCtl = new AbortController()
+  let pending = ''
+  let reply = ''
+  let firstChunkSent = false
+
+  const flushSpeakable = (force = false) => {
+    if (force) {
+      if (pending.trim()) {
+        voice.enqueue(pending.trim())
+        pending = ''
+      }
+      return
+    }
+    let m
+    while ((m = pending.match(/^([\s\S]*?[.!?。！？]+["”']?)(?:\s+|$)/))) {
+      voice.enqueue(m[1].trim())
+      pending = pending.slice(m[0].length)
+      firstChunkSent = true
+    }
+    if (!firstChunkSent) {
+      const clause = pending.match(/^([\s\S]*?(?:—|–|,\s+))/)
+      if (clause && clause[1].trim().split(/\s+/).length >= 3) {
+        voice.enqueue(clause[1].replace(/[—–,]\s*$/, '').trim())
+        pending = pending.slice(clause[0].length)
+        firstChunkSent = true
+      }
+    }
+  }
+
+  try {
+    if (runtimeMode === 'cloud') {
+      await cloud.streamChat(activeSession.id, text.trim(), {
+        signal: ctl.signal,
+        onUser: userMsg => {
+          messages.push(userMsg)
+          renderThread()
+          setCaption('…')
+        },
+        onDelta: delta => {
+          if (streamCtl !== ctl) return
+          reply += delta
+          pending += delta
+          $('captionText').textContent = reply
+          flushSpeakable(false)
+        },
+        onDone: doneMsg => {
+          if (streamCtl !== ctl) return
+          messages.push(doneMsg)
+          setCaption(doneMsg.text)
+          renderThread()
+          flushSpeakable(true)
+        },
+      })
+    } else {
+      const res = await fetch('./api/chat/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session: activeSession.id, text: text.trim() }),
+        signal: ctl.signal,
+      })
+      if (!res.ok) throw Error((await res.json().catch(() => ({}))).error || '回复失败')
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
+      let buf = ''
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done || streamCtl !== ctl) break
+        const frames = (buf + value).split('\n\n')
+        buf = frames.pop()
+        for (const frame of frames) {
+          if (!frame.startsWith('data: ')) continue
+          const ev = JSON.parse(frame.slice(6))
+          if (ev.error) throw Error(ev.error)
+          if (ev.user) {
+            messages.push(ev.user)
+            renderThread()
+            setCaption('…')
+          }
+          if (ev.delta) {
+            reply += ev.delta
+            pending += ev.delta
+            $('captionText').textContent = reply
+            flushSpeakable(false)
+          }
+          if (ev.done) {
+            messages.push(ev.done)
+            setCaption(ev.done.text)
+            renderThread()
+            flushSpeakable(true)
+          }
+        }
+      }
+    }
+  } catch (err) {
+    if (err.name !== 'AbortError') toast(err)
+  } finally {
+    if (streamCtl === ctl) {
+      streamCtl = null
+      voice.thinking = false
+      if (!voice.playing && voice.inCall && !voice.muted && !voice.held) {
+        voice.resumeListening()
+      }
+    }
+  }
+}
+
+// ── HANG UP -> AUTOMATIC POST-CALL REVIEW REPORT ──
+$('btnHangup').onclick = async () => {
+  const session = activeSession
+  const elapsedSec = callStartTs ? Math.max(1, Math.floor((Date.now() - callStartTs) / 1000)) : 0
+  const userTurns = messages.filter(m => m.role === 'user').length
+
+  if (streamCtl) { streamCtl.abort(); streamCtl = null }
+  clearInterval(timerInterval)
+  voice.playHangupTone()
+  voice.endCall()
+
+  $('callView').hidden = true
+  $('homeView').hidden = false
+  activeSession = null
+  await refreshBootstrap()
+
+  if (session && userTurns > 0) {
+    showReviewModal(session, elapsedSec)
+  }
+}
+
+async function showReviewModal(session, elapsedSec = 0) {
+  openModal('📞 通话复盘报告 · ' + (session.ai || session.title), `
+    <div class="muted">正在分析你的口语地道度、流利度并生成母语者升级对照卡…</div>
+  `)
+  try {
+    const r = await api('coach/review', { session: session.id })
+    const sc = r.scores || { nativeness: 78, fluency: 80, range: 76, flow: 82 }
+    const panel = $('panel')
+    panel.innerHTML = `
+      <div class="muted">
+        ${elapsedSec ? `通话时长 ${fmtDuration(elapsedSec)} · ` : ''}你说出 ${r.turns} 轮 · 共 ${r.words} 词
+      </div>
+      <div class="scoreGrid">
+        <div class="scoreBox"><div class="scoreVal">${sc.nativeness}</div><div class="scoreLbl">地道度</div></div>
+        <div class="scoreBox"><div class="scoreVal">${sc.fluency}</div><div class="scoreLbl">流利度</div></div>
+        <div class="scoreBox"><div class="scoreVal">${sc.range}</div><div class="scoreLbl">表达丰富度</div></div>
+        <div class="scoreBox"><div class="scoreVal">${sc.flow}</div><div class="scoreLbl">交互自然度</div></div>
+      </div>
+      <div class="reviewCard">
+        <strong>🎯 整体点评</strong>
+        <p style="margin:6px 0 4px">${esc(r.summary || r.strengths)}</p>
+        ${r.strengths && r.strengths !== r.summary ? `<p class="muted" style="margin:4px 0 0">✨ 亮点：${esc(r.strengths)}</p>` : ''}
+      </div>
+      <h3 style="margin:16px 0 8px">🔥 地道度升级对照卡</h3>
+      <div id="revUpgrades"></div>
+      <h3 style="margin:16px 0 8px">💎 值得收藏的地道表达</h3>
+      <div id="revExpr"></div>
+      <div class="row" style="margin-top:18px">
+        ${session.contactId && session.contactId !== 'custom' ? '<button id="redialBtn" class="primaryBtn">再打一通</button>' : ''}
+        <button id="exportMdBtn" class="softBtn">导出复盘 Markdown</button>
+        <button id="doneRevBtn" class="softBtn">返回主页</button>
+      </div>
+    `
+    const upWrap = $('revUpgrades')
+    if (!(r.upgrades || []).length) {
+      upWrap.innerHTML = '<p class="muted">这通电话说得很顺，暂无明显需要改写的中式表达！</p>'
+    } else {
+      r.upgrades.forEach(item => {
+        const box = document.createElement('div')
+        box.className = 'reviewCard'
+        box.innerHTML = `
+          ${item.original ? `<div class="origLine">你说的：${esc(item.original)}</div>` : ''}
+          <div class="upLine">地道说法：${esc(item.upgrade)}</div>
+          ${item.why ? `<p class="whyLine">💡 ${esc(item.why)}</p>` : ''}
+          <div class="cardActs"></div>
+        `
+        const acts = box.querySelector('.cardActs')
+        const play = document.createElement('button')
+        play.className = 'softBtn'
+        play.innerHTML = icon('sound') + '<span>语音跟读</span>'
+        play.onclick = () => voice.playPreview(item.upgrade, { voice: session.voice, accent: session.accent, gender: session.gender })
+        const save = document.createElement('button')
+        save.className = 'softBtn'
+        save.innerHTML = icon('save') + '<span>收藏到短语本</span>'
+        save.onclick = () => saveToPhrasebook(item.upgrade, item.original || session.title, item.why)
+        acts.append(play, save)
+        upWrap.append(box)
+      })
+    }
+
+    const exWrap = $('revExpr')
+    ;(r.expressions || []).forEach(item => {
+      const box = document.createElement('div')
+      box.className = 'reviewCard'
+      box.innerHTML = `
+        <strong>${esc(item.phrase)}</strong>
+        ${item.meaning ? `<span class="muted"> — ${esc(item.meaning)}</span>` : ''}
+        ${item.example ? `<p style="margin:6px 0 8px;color:#334155">“${esc(item.example)}”</p>` : ''}
+        <div class="cardActs"></div>
+      `
+      const acts = box.querySelector('.cardActs')
+      const play = document.createElement('button')
+      play.className = 'softBtn'
+      play.innerHTML = icon('sound') + '<span>听发音</span>'
+      play.onclick = () => voice.playPreview(item.example || item.phrase, { voice: session.voice, accent: session.accent, gender: session.gender })
+      const save = document.createElement('button')
+      save.className = 'softBtn'
+      save.innerHTML = icon('save') + '<span>收藏</span>'
+      save.onclick = () => saveToPhrasebook(item.phrase, item.example || session.title, item.meaning)
+      acts.append(play, save)
+      exWrap.append(box)
+    })
+
+    if ($('redialBtn')) {
+      $('redialBtn').onclick = () => {
+        voice.unlockMobileAudio()
+        closeModal()
+        dialContact(session.contactId)
+      }
+    }
+    $('doneRevBtn').onclick = closeModal
+    $('exportMdBtn').onclick = () => {
+      const md = [
+        `# VocaFlow 通话复盘 · ${session.ai || session.title}`,
+        `地道度 ${sc.nativeness} | 流利度 ${sc.fluency} | 丰富度 ${sc.range} | 自然度 ${sc.flow}`,
+        '## 整体点评', r.summary || r.strengths,
+        '## 地道度升级对照',
+        ...(r.upgrades || []).map(u => `- **你说**：${u.original}\n  **地道**：${u.upgrade}\n  **解析**：${u.why}`),
+        '## 精选地道表达',
+        ...(r.expressions || []).map(e => `- **${e.phrase}**：${e.meaning}（${e.example}）`),
+      ].join('\n\n')
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }))
+      a.download = `VocaFlow-review-${Date.now()}.md`
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+    }
+  } catch (err) {
+    $('panel').innerHTML = `<p class="muted">复盘生成失败：${esc(err.message)}</p>`
+  }
+}
+
+// ── PHRASEBOOK ──
+async function saveToPhrasebook(text, context = '', meaning = '') {
+  try {
+    let finalMeaning = meaning
+    if (!finalMeaning && activeSession) {
+      try { finalMeaning = (await api('coach/lookup', { session: activeSession.id, text, context })).text } catch {}
+    }
+    const saved = await api('vocab', { text, context, meaning: finalMeaning })
+    boot.vocab = [saved, ...boot.vocab.filter(v => v.id !== saved.id)]
+    $('bookCount').textContent = String(boot.vocab.length)
+    toast('已收藏到地道短语本 ★')
+  } catch (err) {
+    toast(err)
+  }
+}
+
+function openPhrasebook() {
+  openModal('📖 地道短语收藏本', '<div id="vocabList"></div>')
+  const wrap = $('vocabList')
+  if (!boot.vocab.length) {
+    wrap.innerHTML = '<p class="muted">通话中点「收藏这句」，或在挂断复盘卡中一键收藏地道表达，即可在这里随时跟读（仅保存在本机）。</p>'
+    return
+  }
+  boot.vocab.forEach(entry => {
+    const box = document.createElement('div')
+    box.className = 'reviewCard'
+    box.innerHTML = `
+      <div style="font-size:16px;font-weight:750">${esc(entry.text)}</div>
+      ${entry.meaning ? `<p style="margin:5px 0">${esc(entry.meaning)}</p>` : ''}
+      ${entry.context ? `<p class="muted">${esc(entry.context)}</p>` : ''}
+      <div class="cardActs"></div>
+    `
+    const acts = box.querySelector('.cardActs')
+    const play = document.createElement('button')
+    play.className = 'softBtn'
+    play.innerHTML = icon('sound') + '<span>语音跟读</span>'
+    play.onclick = () => voice.playPreview(entry.text)
+    const del = document.createElement('button')
+    del.className = 'softBtn danger'
+    del.textContent = '删除'
+    del.onclick = async () => {
+      await api('delete', { kind: 'vocab', id: entry.id })
+      boot.vocab = boot.vocab.filter(v => v.id !== entry.id)
+      $('bookCount').textContent = String(boot.vocab.length)
+      openPhrasebook()
+    }
+    acts.append(play, del)
+    wrap.append(box)
+  })
+}
+$('openBook').onclick = openPhrasebook
+
+// ── CALL HISTORY ──
+function openCallHistory() {
+  openModal('🕒 最近通话记录', '<div id="histList"></div>')
+  const wrap = $('histList')
+  if (!boot.sessions.length) {
+    wrap.innerHTML = '<p class="muted">还没有通话记录，快去拨通第一通电话吧！</p>'
+    return
+  }
+  boot.sessions.slice(0, 20).forEach(sess => {
+    const box = document.createElement('div')
+    box.className = 'reviewCard'
+    box.innerHTML = `
+      <strong>${esc(sess.ai || sess.title)}</strong>
+      <span class="muted"> · ${esc(sess.role || sess.mode || '通话')}</span>
+      <div class="cardActs" style="margin-top:8px"></div>
+    `
+    const acts = box.querySelector('.cardActs')
+    const resume = document.createElement('button')
+    resume.className = 'softBtn'
+    resume.textContent = '继续通话'
+    resume.onclick = () => { voice.unlockMobileAudio(); closeModal(); enterCall(sess, null, false) }
+    const rev = document.createElement('button')
+    rev.className = 'softBtn'
+    rev.textContent = '查看复盘'
+    rev.onclick = () => showReviewModal(sess)
+    const del = document.createElement('button')
+    del.className = 'softBtn danger'
+    del.textContent = '删除'
+    del.onclick = async () => {
+      await api('delete', { kind: 'sessions', id: sess.id })
+      await refreshBootstrap()
+      openCallHistory()
+    }
+    acts.append(resume, rev, del)
+    wrap.append(box)
+  })
+}
+$('openHistory').onclick = openCallHistory
+
+// ── PWA INSTALL GUIDE MODAL ──
+function openInstallGuideModal() {
+  openModal('📲 添加到手机桌面（全屏独立电话 App）', `
+    <div class="reviewCard">
+      <strong>🍎 iPhone / iPad (Safari)</strong>
+      <p class="muted" style="margin:6px 0 0">1. 用手机 Safari 打开本页面<br>2. 点击底部中间的 <strong>分享图标 (□↑)</strong><br>3. 下滑点击 <strong>「添加到主屏幕」</strong> -> 右上角「添加」<br>4. 之后从桌面点 VocaFlow 图标即可全屏秒开打电话，电脑关机照常可用！</p>
+    </div>
+    <div class="reviewCard">
+      <strong>🤖 Android (Chrome / Edge)</strong>
+      <p class="muted" style="margin:6px 0 0">1. 点击浏览器右上角菜单 <strong>⋮</strong><br>2. 选择 <strong>「添加到主屏幕」/「安装应用」</strong><br>3. 建议用手机 Edge / Chrome，可获得更自然的英文神经人声。</p>
+    </div>
+    <div class="row" style="margin-top:14px">
+      ${deferredInstallPrompt ? '<button id="triggerPwaInstall" class="primaryBtn wide">一键安装到手机桌面</button>' : '<button id="closeInstallBtn" class="primaryBtn wide">知道了</button>'}
+    </div>
+  `)
+  if ($('triggerPwaInstall')) {
+    $('triggerPwaInstall').onclick = async () => {
+      deferredInstallPrompt.prompt()
+      await deferredInstallPrompt.userChoice.catch(() => {})
+      deferredInstallPrompt = null
+      closeModal()
+    }
+  }
+  if ($('closeInstallBtn')) $('closeInstallBtn').onclick = closeModal
+}
+
+// ── CLOUD STANDALONE SETTINGS & SINGLE-BOX ACTIVATION MODAL ──
+function openCloudSettingsModal() {
+  const c = boot.cloud || {}
+  const spec = CLOUD_PROVIDERS[c.provider]
+  const pauseOpts = [
+    [1.2, '1.2 秒（快节奏）'],
+    [1.45, '1.45 秒（防抢话推荐）'],
+    [1.6, '1.6 秒（从容想词）'],
+    [2, '2.0 秒（超宽容停顿）'],
+    [3, '3.0 秒'],
+  ].map(([k, l]) => `<option value="${k}" ${Number(settings.pause) === k ? 'selected' : ''}>${l}</option>`).join('')
+
+  openModal('📱 手机随身线路与设置', `
+    <div class="reviewCard" style="margin-top:0">
+      <strong>当前状态：${c.hasKey && spec ? `✅ 已连接 ${esc(spec.name)}` : '⚡ 离线演示模式'}</strong>
+      <p class="muted" style="margin:4px 0 0">
+        ${c.hasKey && spec
+          ? `模型：${esc(c.model || spec.defaultModel)} · 密钥：${esc(c.keyPreview)}（仅存本机浏览器，不经任何第三方服务器）`
+          : '粘贴任意硅基流动 / DeepSeek / OpenRouter / Gemini / OpenAI 密钥，自动识别并测通。'}
+      </p>
+    </div>
+
+    <label>一键粘贴 API 密钥（自动识别厂商 · 留空保持原密钥）
+      <input id="cApiKey" type="password" autocomplete="off" spellcheck="false"
+             placeholder="粘贴 sk-xxxx 或 AIza...（推荐使用硅基流动免费 Key）">
+    </label>
+    <div class="row" style="margin-top:4px;justify-content:space-between">
+      <a class="setupLink" href="https://cloud.siliconflow.cn/account/ak" target="_blank" rel="noopener noreferrer">免费领取硅基流动 Key（免梯 + 免费语音）→</a>
+      <button type="button" id="cActivateBtn" class="primaryBtn">自动识别并测通</button>
+    </div>
+    <div id="cProbeMsg" class="setupMsg" hidden></div>
+
+    <div class="grid2" style="margin-top:12px">
+      <label>语音识别 (STT)
+        <select id="cStt">
+          <option value="auto" ${settings.stt !== 'browser' ? 'selected' : ''}>自动优先云端 SenseVoice（推荐）</option>
+          <option value="browser" ${settings.stt === 'browser' ? 'selected' : ''}>仅用手机浏览器原生收音</option>
+        </select>
+      </label>
+      <label>人声发声 (TTS)
+        <select id="cTts">
+          <option value="browser" ${settings.tts !== 'cloud' ? 'selected' : ''}>手机系统精选自然人声（免费极速）</option>
+          <option value="cloud" ${settings.tts === 'cloud' ? 'selected' : ''}>云端神经语音（需硅基流动/OpenAI，失败自动降级）</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="grid2">
+      <label>句末防抢话停顿<select id="cPause">${pauseOpts}</select></label>
+      <label>语速 (0.75 - 1.4)<input id="cSpeed" type="number" step="0.05" min="0.75" max="1.4" value="${esc(settings.speed)}"></label>
+    </div>
+    <label><input id="cAutoplay" type="checkbox" ${settings.autoplay ? 'checked' : ''}>自动播放对方人声</label>
+
+    <details class="advDetails">
+      <summary>高级选项（自定义模型 / Base URL / 跨设备免输同步）</summary>
+      <div class="grid2">
+        <label>自定义模型 ID<input id="cModel" type="text" value="${esc(c.model || '')}" placeholder="自动选择，可留空"></label>
+        <label>自定义 Base URL（可选）<input id="cBaseUrl" type="text" value="${esc(c.baseUrl || '')}" placeholder="https://api.siliconflow.cn/v1"></label>
+      </div>
+      ${c.hasKey ? `
+        <div class="row" style="margin-top:10px">
+          <button type="button" id="copySyncLinkBtn" class="softBtn">🔗 复制跨设备免输配置链接</button>
+          <button type="button" id="clearKeyBtn" class="softBtn danger">清除本机密钥</button>
+        </div>
+        <p class="muted">提示：跨设备链接包含你的密钥（通过 #setup 传递，打开后会自动从地址栏抹除），请仅发给自己（如微信文件传输助手），切勿公开分享。</p>
+      ` : ''}
+    </details>
+
+    <div class="row" style="margin-top:16px">
+      <button type="button" id="cInstallBtn" class="softBtn">📲 添加到手机桌面</button>
+      <button type="button" id="cSaveBtn" class="primaryBtn" style="flex:1">保存通话偏好</button>
+    </div>
+  `)
+
+  $('cActivateBtn').onclick = async () => {
+    const key = $('cApiKey').value.trim()
+    const msg = $('cProbeMsg')
+    const btn = $('cActivateBtn')
+    msg.hidden = false
+    msg.className = 'setupMsg'
+    msg.textContent = '正在探测厂商并校验可用免费模型…'
+    btn.disabled = true
+    try {
+      const customBase = $('cBaseUrl').value.trim()
+      const customModel = $('cModel').value.trim()
+      const override = customBase && !Object.values(CLOUD_PROVIDERS).some(p => p.baseUrl === customBase)
+        ? { provider: 'custom', baseUrl: customBase, model: customModel }
+        : null
+      const res = await activateWithSingleKey(key, override)
+      await refreshBootstrap()
+      closeModal()
+      toast(`✅ 已激活 ${res.providerName}（${res.model}）`)
+    } catch (err) {
+      msg.className = 'setupMsg err'
+      msg.textContent = err.message
+    } finally {
+      btn.disabled = false
+    }
+  }
+
+  $('cSaveBtn').onclick = async () => {
+    const customModel = $('cModel').value.trim()
+    const customBase = $('cBaseUrl').value.trim()
+    if (c.hasKey && (customModel !== (c.model || '') || customBase !== (c.baseUrl || ''))) {
+      saveCloudConfig({
+        ...(customModel ? { model: customModel } : {}),
+        ...(customBase ? { baseUrl: customBase } : {}),
+      })
+    }
+    settings = await api('settings', {
+      stt: $('cStt').value,
+      tts: $('cTts').value,
+      pause: Number($('cPause').value),
+      speed: Number($('cSpeed').value),
+      autoplay: $('cAutoplay').checked,
+    })
+    await refreshBootstrap()
+    closeModal()
+    toast('设置已保存在本机')
+  }
+
+  $('cInstallBtn').onclick = openInstallGuideModal
+
+  if ($('copySyncLinkBtn')) {
+    $('copySyncLinkBtn').onclick = async () => {
+      const url = exportHashSetupUrl()
+      if (!url) return
+      try {
+        await navigator.clipboard.writeText(url)
+        toast('已复制跨设备同步链接！发到手机微信打开即可免输 Key')
+      } catch {
+        prompt('复制下方链接发送到手机浏览器打开（打开后地址栏密钥会自动清除）：', url)
+      }
+    }
+  }
+
+  if ($('clearKeyBtn')) {
+    $('clearKeyBtn').onclick = async () => {
+      clearCloudConfig()
+      await refreshBootstrap()
+      closeModal()
+      toast('已清除本机保存的密钥')
+    }
+  }
+}
+
+// ── LOCAL PC ADVANCED SETTINGS (COMPATIBILITY FOR LOCAL OLLAMA GPU MODE) ──
+function openAdvancedSettings() {
+  if (runtimeMode === 'cloud') {
+    openCloudSettingsModal()
+    return
+  }
+  const providers = boot.providers.map(p => `<option value="${esc(p.id)}" ${p.id === settings.provider ? 'selected' : ''}>${esc(p.name)}</option>`).join('')
+  const voicesOpts = `<option value="">按联系人自动匹配（推荐）</option>` + boot.voices.map(
+    v => `<option value="${esc(v.id)}" ${v.id === settings.edgeVoice ? 'selected' : ''}>${esc(v.label)}</option>`
+  ).join('')
+  const sttOpts = [
+    ['local', '本地 faster-whisper（Firefox/全浏览器免配推荐）'],
+    ['browser', '浏览器 Web Speech（仅 Chrome/Edge）'],
+  ].map(([k, l]) => `<option value="${k}" ${settings.stt === k ? 'selected' : ''}>${l}</option>`).join('')
+  const ttsOpts = [
+    ['edge', '微软 Edge Neural 真人神经语音（推荐 · 免 Key）'],
+    ['browser', '浏览器原生朗读（备用）'],
+  ].map(([k, l]) => `<option value="${k}" ${settings.tts === k ? 'selected' : ''}>${l}</option>`).join('')
+  const pauseOpts = [
+    [1.2, '1.2 秒（快节奏）'],
+    [1.45, '1.45 秒（防抢话推荐）'],
+    [1.6, '1.6 秒（从容想词）'],
+    [2, '2.0 秒（超宽容停顿）'],
+    [3, '3.0 秒'],
+  ].map(([k, l]) => `<option value="${k}" ${Number(settings.pause) === k ? 'selected' : ''}>${l}</option>`).join('')
+
+  openModal('⚙ 本地电脑引擎与通话设置', `
+    <p class="muted">当前运行在 PC 本地模式（自动接通本机 Ollama GPU 模型与微软神经语音）。出门想用手机关机打电话？直接用手机打开公开 GitHub Pages 网址即可。</p>
+    <div class="grid2">
+      <label>对话模型引擎<select id="sProvider">${providers}</select></label>
+      <label>模型 ID<input id="sModel" type="text" value="${esc(settings.model)}"></label>
+    </div>
+    <div class="grid2">
+      <label>语音识别 (STT)<select id="sStt">${sttOpts}</select></label>
+      <label>语音合成 (TTS)<select id="sTts">${ttsOpts}</select></label>
+    </div>
+    <label>默认神经声线覆盖<select id="sVoice">${voicesOpts}</select></label>
+    <div class="grid2">
+      <label>句末防抢话停顿<select id="sPause">${pauseOpts}</select></label>
+      <label>语速 (0.75 - 1.4)<input id="sSpeed" type="number" step="0.05" min="0.75" max="1.4" value="${esc(settings.speed)}"></label>
+    </div>
+    <div class="grid2">
+      <label>口语自由度 Temperature<input id="sTemp" type="number" step="0.05" min="0" max="1.5" value="${esc(settings.temperature)}"></label>
+      <label>网络代理<select id="sProxy">
+        <option value="auto" ${settings.proxy === 'auto' ? 'selected' : ''}>自动跟随系统</option>
+        <option value="direct" ${settings.proxy === 'direct' ? 'selected' : ''}>直连</option>
+      </select></label>
+    </div>
+    <label><input id="sAutoplay" type="checkbox" ${settings.autoplay ? 'checked' : ''}>自动播放对方神经语音</label>
+    <div class="row" style="margin-top:16px">
+      <button id="saveSettingsBtn" class="primaryBtn wide">保存设置</button>
+    </div>
+  `)
+  $('sProvider').onchange = () => {
+    const p = boot.providers.find(x => x.id === $('sProvider').value)
+    if (p) $('sModel').value = p.model || ''
+  }
+  $('saveSettingsBtn').onclick = async () => {
+    try {
+      settings = await api('settings', {
+        provider: $('sProvider').value,
+        model: $('sModel').value.trim(),
+        stt: $('sStt').value,
+        tts: $('sTts').value,
+        edgeVoice: $('sVoice').value,
+        pause: Number($('sPause').value),
+        speed: Number($('sSpeed').value),
+        temperature: Number($('sTemp').value),
+        proxy: $('sProxy').value,
+        autoplay: $('sAutoplay').checked,
+      })
+      await refreshBootstrap()
+      closeModal()
+      toast('设置已保存')
+    } catch (err) {
+      toast(err)
+    }
+  }
+}
+$('openSettings').onclick = openAdvancedSettings
+
+// ── BOOTSTRAP: #setup= ZERO-TRACE IMPORT + DUAL-MODE AUTO-ROUTING ──
+const imported = importHashSetup()
+const detected = await detectRuntimeMode()
+runtimeMode = detected.mode
+await refreshBootstrap()
+if (imported) {
+  toast(`✅ 已自动导入 ${imported.providerName} 配置（地址栏密钥已抹除）`)
+}

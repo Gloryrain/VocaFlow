@@ -8,12 +8,12 @@ from pathlib import Path
 
 DEMO = dict(id="demo", name="Built-in Offline Demo Tutor", protocol="demo",
             model="offline", base_url="", key="", headers={})
-DEFAULTS = dict(provider="demo", model="offline", temperature=0.7,
-                coach="", coachModel="", feedback=True, proxy="auto", proxyUrl="",
+DEFAULTS = dict(provider="demo", model="offline", temperature=0.82,
+                coach="", coachModel="", feedback=False, proxy="auto", proxyUrl="",
                 stt="browser", sttProvider="", sttModel="whisper-1",
                 tts="browser", ttsProvider="", ttsModel="tts-1", voiceId="nova",
-                accent="US", voice="", speed=1, pause=2, hands=False,
-                captions="Full English", autoplay=True)
+                edgeVoice="", accent="US", voice="", speed=1.0, pause=1.45,
+                hands=True, captions="Blind listening", autoplay=True)
 
 
 def uid():
